@@ -51,7 +51,9 @@ import com.anisync.android.presentation.details.StudioMediaGridScreen
 import com.anisync.android.presentation.discover.DiscoverListDetail
 import com.anisync.android.presentation.discover.DiscoverScreen
 import com.anisync.android.presentation.discover.FavoritesGridScreen
+import com.anisync.android.presentation.discover.PresetSearchScreen
 import com.anisync.android.presentation.discover.SectionGridScreen
+import com.anisync.android.presentation.discover.resultType
 import com.anisync.android.presentation.feed.CreateStatusScreen
 import com.anisync.android.presentation.feed.FeedListDetail
 import com.anisync.android.presentation.feed.FeedScreen
@@ -91,6 +93,7 @@ import com.anisync.android.presentation.settings.UpdatesScreen
 import com.anisync.android.presentation.util.AniLinkCallbacks
 import com.anisync.android.presentation.util.LocalAniLinkCallbacks
 import com.anisync.android.presentation.util.LocalMainNavBarInset
+import com.anisync.android.presentation.util.TransitionKeys
 
 // =============================================================================
 // TAB ORDER HELPER
@@ -513,6 +516,7 @@ fun AniSyncNavHost(
                     onLastReplyClick = navigateToProfileActivityReply,
                     onLogoutClick = onLogout,
                     onNavigateToSettings = onNavigateToSettings,
+                    onManageAccounts = { navController.navigate(SettingsAniList) },
                     onNavigateToNotifications = onNavigateToNotifications,
                     onShareCard = { navController.navigate(it) },
                     onOpenRecap = { navController.navigate(RecapStory(it)) },
@@ -529,7 +533,10 @@ fun AniSyncNavHost(
                 deepLinks = listOf(
                     navDeepLink { uriPattern = "anisync://user/{username}" },
                     navDeepLink { uriPattern = "https://anilist.co/user/{username}" },
-                    // List, favourites and stats pages land on the profile itself
+                    // The segment after the name picks the tab, so a shared list link opens that list
+                    navDeepLink { uriPattern = "https://anilist.co/user/{username}/{tab}" },
+                    navDeepLink { uriPattern = "https://anilist.co/user/{username}/{tab}/{section}" },
+                    navDeepLink { uriPattern = "https://anilist.co/user/{username}/{tab}/{section}/.*" },
                     navDeepLink { uriPattern = "https://anilist.co/user/{username}/.*" }
                 )
             ) {
@@ -569,6 +576,7 @@ fun AniSyncNavHost(
                         onLogoutClick = { }, // Not used for other users
                         onNavigateToSettings = { }, // Not used for other users
                         isOwnProfile = false,
+                        onBackClick = { navController.popBackStack() },
                         onShareCard = { navController.navigate(it) },
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this
@@ -698,6 +706,7 @@ fun AniSyncNavHost(
                     onShareCard = { id, coverColor ->
                         navController.navigate(ShareStudio(ShareStudioSubject.MEDIA.name, id, coverColor = coverColor))
                     },
+                    onOpenSearch = { navController.navigateSafely(it) },
                     onTrailLabel = backStackEntry::recordTrailLabel,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this
@@ -1039,6 +1048,25 @@ fun AniSyncNavHost(
                         animatedVisibilityScope = this
                     )
                 }
+            }
+
+            composable<PresetSearch>(
+                enterTransition = { sharedAxisZEnter() },
+                exitTransition = { sharedAxisZExit() },
+                popEnterTransition = { sharedAxisZPopEnter() },
+                popExitTransition = { sharedAxisZPopExit() }
+            ) { backStackEntry ->
+                val route: PresetSearch = backStackEntry.toRoute()
+                PresetSearchScreen(
+                    mediaType = route.resultType,
+                    navController = navController,
+                    onBackClick = { navController.popBackStack() },
+                    onMediaClick = { onMediaClick(it, TransitionKeys.DISCOVER) },
+                    onCharacterClick = { navController.navigate(CharacterDetails(it)) },
+                    onStaffClick = { navController.navigate(StaffDetails(it)) },
+                    onStudioClick = { navController.navigate(StudioDetails(it)) },
+                    onUserClick = navigateToUserProfile
+                )
             }
 
             // =================================================================

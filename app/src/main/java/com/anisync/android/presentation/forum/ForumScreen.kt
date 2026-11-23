@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -96,6 +97,7 @@ import com.anisync.android.presentation.components.AppPullToRefreshBox
 import com.anisync.android.presentation.components.EmptyState
 import com.anisync.android.presentation.components.EmbeddedFullScreenSearchBar
 import com.anisync.android.presentation.components.HideKeyboardOnCollapse
+import com.anisync.android.presentation.components.RecentSearches
 import com.anisync.android.presentation.components.SearchBarAnchor
 import com.anisync.android.presentation.components.coveredBySearch
 import com.anisync.android.presentation.components.searchBarAnchor
@@ -122,18 +124,14 @@ import com.anisync.android.domain.MainTab
 import com.anisync.android.presentation.util.LocalRailFabState
 import com.anisync.android.presentation.util.SetRailFab
 import com.anisync.android.presentation.util.bouncyClickable
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 import com.anisync.android.presentation.components.ScrollToTopOnRequest
 import com.anisync.android.presentation.components.ExpandSearchOnRequest
 
 @OptIn(
     ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class,
-    FlowPreview::class
+    ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
 fun ForumScreen(
@@ -234,7 +232,6 @@ fun ForumScreen(
 
     LaunchedEffect(textFieldState) {
         snapshotFlow { textFieldState.text.toString() }
-            .debounce(300.milliseconds)
             .collect { viewModel.onAction(ForumAction.OnSearchQueryChange(it)) }
     }
 
@@ -254,7 +251,10 @@ fun ForumScreen(
                 modifier = if (expanded) Modifier else Modifier.fillMaxWidth(),
                 searchBarState = searchBarState,
                 textFieldState = textFieldState,
-                onSearch = { keyboardController?.hide() },
+                onSearch = {
+                    viewModel.onAction(ForumAction.OnSearch(textFieldState.text.toString()))
+                    keyboardController?.hide()
+                },
                 // One line always: at a raised font scale a wrapping placeholder takes the whole
                 // bar with it and the bar's height starts depending on the wording.
                 placeholder = {
@@ -586,7 +586,7 @@ fun ForumScreen(
     val searchFilters = uiState.searchFilters
     val searchActive = searchFilters.query.trim().length >= 2 || searchFilters.hasActiveFilters
     val fieldCollapse = rememberSearchFieldCollapse(searchBarState)
-    val hasSearchResults = searchActive && uiState.searchResults.isNotEmpty()
+    val hasSearchResults = searchActive && uiState.searchResults.isNotEmpty() && !uiState.isTypingSearch
     LaunchedEffect(fieldCollapse, hasSearchResults) {
         if (!hasSearchResults) fieldCollapse.expand()
     }
@@ -629,20 +629,41 @@ fun ForumScreen(
                 )
             }
 
+            val typing = uiState.isTypingSearch
+            val runRecentSearch: (String) -> Unit = { query ->
+                textFieldState.setTextAndPlaceCursorAtEnd(query)
+                focusManager.clearFocus()
+                viewModel.onAction(ForumAction.OnSearch(query))
+            }
             when {
                 uiState.isSearching && uiState.searchResults.isEmpty() -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) { AppCircularProgressIndicator() }
 
-                uiState.searchError != null && uiState.searchResults.isEmpty() -> EmptyState(
+                typing && uiState.matchingRecentSearches.isNotEmpty() -> RecentSearches(
+                    searches = uiState.matchingRecentSearches,
+                    onSearch = runRecentSearch,
+                    onRemove = { viewModel.onAction(ForumAction.RemoveRecentSearch(it)) },
+                    onClearAll = null
+                )
+
+                !typing && uiState.searchError != null && uiState.searchResults.isEmpty() -> EmptyState(
                     icon = Icons.Outlined.CloudOff,
                     title = stringResource(R.string.forum_empty_failed_title),
                     description = stringResource(R.string.forum_empty_failed_desc),
                     animationKey = uiState.searchError
                 )
 
-                !searchActive -> Box(
+                !typing && !searchActive && searchFilters.query.isEmpty() && uiState.recentSearches.isNotEmpty() ->
+                    RecentSearches(
+                        searches = uiState.recentSearches,
+                        onSearch = runRecentSearch,
+                        onRemove = { viewModel.onAction(ForumAction.RemoveRecentSearch(it)) },
+                        onClearAll = { viewModel.onAction(ForumAction.ClearRecentSearches) }
+                    )
+
+                typing || !searchActive -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {

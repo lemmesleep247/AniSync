@@ -37,7 +37,7 @@ object Feed
 object Profile
 
 @Serializable
-data class UserProfile(val username: String)
+data class UserProfile(val username: String, val tab: String? = null, val section: String? = null)
 
 /**
  * Details screen route with media ID and source screen for shared element matching.
@@ -111,6 +111,26 @@ data class SectionGrid(
     val sectionTitle: String,
     val sectionType: String,
     val mediaType: String = "ANIME"
+)
+
+/**
+ * Discover search on a page of its own, opened on a preset from a title's page: one of its genres,
+ * one of its tags or one of its rankings. It opens over the title, so back returns there.
+ * @param mediaType "ANIME" or "MANGA", the results it opens on
+ * @param genre A genre every result has
+ * @param tag A tag every result has
+ * @param sort A [com.anisync.android.domain.SearchSortColumn] name the results are ordered by
+ * @param season An AniList season name, for a seasonal ranking
+ * @param year The year a ranking covers, or 0 for one of all time
+ */
+@Serializable
+data class PresetSearch(
+    val mediaType: String,
+    val genre: String? = null,
+    val tag: String? = null,
+    val sort: String? = null,
+    val season: String? = null,
+    val year: Int = 0
 )
 
 /**

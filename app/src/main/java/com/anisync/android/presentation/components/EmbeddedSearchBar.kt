@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarColors
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
@@ -89,6 +90,24 @@ class SearchBarAnchor {
 fun Modifier.searchBarAnchor(anchor: SearchBarAnchor): Modifier =
     onGloballyPositioned { anchor.coordinates = it }
 
+/**
+ * The expanded search sits on surfaceContainerHigh, three surface steps over the page a rail is
+ * drawn against, so every surface role inside moves up as far and each layer keeps its contrast.
+ */
+@Composable
+fun OnSearchSurface(content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val raised = remember(scheme) {
+        scheme.copy(
+            background = scheme.surfaceContainerHigh,
+            surfaceContainerLow = scheme.surfaceContainerHighest,
+            surfaceContainer = scheme.surfaceContainerHighest,
+            surfaceContainerHigh = scheme.surfaceContainerHighest
+        )
+    }
+    MaterialTheme(colorScheme = raised, content = content)
+}
+
 /** Keeps what the expanded bar covers away from screen readers, as the dialog window used to. */
 @OptIn(ExperimentalMaterial3Api::class)
 fun Modifier.coveredBySearch(state: SearchBarState): Modifier =
@@ -118,12 +137,15 @@ fun KeepBackFromCovered(state: SearchBarState, content: @Composable () -> Unit) 
  * and back from it landed on the screen behind the search. Drawn here, the search is part of the
  * screen: a result covers it, and back uncovers it with its query, results and scroll position as
  * they were. The field takes focus when the user opens the search, not when the search comes back.
+ *
+ * Without an [anchor] there is no collapsed bar to return to, so the search is a page of its own:
+ * back leaves the page through the navigation host, and no navigation bar sits under it to hide.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EmbeddedFullScreenSearchBar(
     state: SearchBarState,
-    anchor: SearchBarAnchor,
+    anchor: SearchBarAnchor?,
     inputField: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     colors: SearchBarColors = SearchBarDefaults.colors(),
@@ -142,7 +164,7 @@ fun EmbeddedFullScreenSearchBar(
     var firstBackEvent by remember { mutableStateOf<BackEventCompat?>(null) }
     var lastBackEvent by remember { mutableStateOf<BackEventCompat?>(null) }
 
-    PredictiveBackHandler(enabled = state.targetValue == SearchBarValue.Expanded) { events ->
+    PredictiveBackHandler(enabled = anchor != null && state.targetValue == SearchBarValue.Expanded) { events ->
         try {
             events.collect { event ->
                 if (firstBackEvent == null) firstBackEvent = event
@@ -173,7 +195,7 @@ fun EmbeddedFullScreenSearchBar(
     val navBarSuppressor = LocalMainNavBarSuppressor.current
     val entryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
     val adaptive = LocalAdaptiveInfo.current
-    val hidesBottomBar = adaptive.isCompact || adaptive.isCompactHeight
+    val hidesBottomBar = anchor != null && (adaptive.isCompact || adaptive.isCompactHeight)
     DisposableEffect(navBarSuppressor, entryId, hidesBottomBar) {
         if (hidesBottomBar && entryId != null) navBarSuppressor?.hideOn(entryId)
         onDispose {
@@ -244,7 +266,7 @@ fun EmbeddedFullScreenSearchBar(
     ) { measurables, constraints ->
         val progress = state.progress
         val backProgress = lastBackEvent.easedProgress()
-        val collapsedSize = anchor.coordinates?.takeIf { it.isAttached }?.size
+        val collapsedSize = anchor?.coordinates?.takeIf { it.isAttached }?.size
         val collapsedWidth = collapsedSize?.width?.takeIf { it != 0 }
             ?: CollapsedMinWidth.roundToPx()
         val collapsedHeight = collapsedSize?.height?.takeIf { it != 0 }
@@ -278,7 +300,7 @@ fun EmbeddedFullScreenSearchBar(
         )
 
         layout(constraints.maxWidth, constraints.maxHeight) {
-            val collapsed = anchor.coordinates?.takeIf { it.isAttached }?.let { source ->
+            val collapsed = anchor?.coordinates?.takeIf { it.isAttached }?.let { source ->
                 coordinates?.localBoundingBoxOf(source, clipBounds = false)?.roundToIntRect()
             } ?: IntRect.Zero
             val margin = BackMinMargin.roundToPx()

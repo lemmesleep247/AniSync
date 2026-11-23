@@ -11,16 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Search History** - Discover, Library and Forum search each remember the last ten things you searched for. They are listed while the search field is empty, and as you type, the ones holding what you typed stay listed. A tap runs one again, the cross beside it forgets it, and Clear all forgets the lot. A search is kept when you press the search key or pick a recent one. A switch under General turns it off, which also clears what was kept. (#174)
 - **Support AniSync** - Donate is now Support AniSync, in Settings and in About. One button buys a coffee on Ko-fi with GitHub Sponsors beside it, and a thank-you wall lists everyone who has left a tip on either, newest first. Starring, translating, reporting a bug and sharing the app sit below, for anyone who would rather help that way.
 
 ### Changed
 
+- **Search** - Discover and Forum search now wait for the search key instead of searching while you type, which spends far fewer of AniList's requests. Library still filters your list as you type.
 - **Support Card** - The tip card only asks after a feature update, at most once every three months and never in the app's first two weeks. Instead of opening over the app at launch it waits for a list edit to reach AniList, and it rises above the navigation bar. Two Not now answers in a row turn it off, as does the new Support reminders switch.
 
 ### Fixed
 
+- **Recap Episode Counts** - A recap could count the same episodes more than once, so a 12-episode series showed 33. AniList sometimes keeps an update after merging it into a longer one, or logs one save as two, and the recap added up all of them. Each episode of a title now counts once, and progress logged after a title was completed counts as a rewatch, so it only shows with Count rewatches on. Recaps already on the phone are counted again. (#191)
+- **Search From A Title** - Tapping a genre, tag or ranking on a title's page jumped to Discover and left the title behind, so back landed on Discover. The search now opens on a page of its own over the title, and back returns to the title as you left it. (#190)
+- **Most Popular Ranking** - The Most Popular All Time ranking on a title's page opened a search showing only your recent searches. It now lists the most popular titles.
+- **Profile About** - A short About on a profile lost the first letter of its top and bottom lines to the rounded corners around it.
+- **Search Screens** - Discover and Library search now sit on the same surface as Forum search. Picking a category without filters, such as Users, no longer leaves its row of categories pressed against the line under the search field.
 - **Supporter List** - The list of supporters was always empty, because it only read current GitHub sponsorships. Tips left on Ko-fi now show up too.
 - **Building Recaps** - While Statistics built your first recaps it showed nothing but a spinner, for minutes on a long list, which looked stuck. It now says that the first build reads every list update since January of last year and that AniList's pace limit makes this take a few minutes, with a bar for how far back it has read. A build the phone stops part way carries on from what it had already read the next time, and one that fails waits on a Retry button instead of starting over on its own. (#187)
+- **Aired Dates** - On a narrow phone or at a larger display size, a title's Aired dates were cut off after two lines. A start and end date now take a row of their own in Information, and if they still have to wrap, they break between the two dates. A long hashtag such as #VINLAND_SAGA gets a row of its own too instead of breaking in the middle. (#188)
 
 ## [3.4.0] - 2026-11-11
 

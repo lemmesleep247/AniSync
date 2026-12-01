@@ -196,9 +196,7 @@ internal fun AniListOptionsContent(
             OptionPickerSheet(
                 title = "Merge consecutive activity",
                 options = ACTIVITY_MERGE_PRESETS,
-                selected = ACTIVITY_MERGE_PRESETS.minByOrNull {
-                    kotlin.math.abs(it - (options?.activityMergeTime ?: 0))
-                },
+                selected = activityMergePreset(options?.activityMergeTime),
                 label = { activityMergeLabel(it) },
                 onSelect = {
                     onAction(AniListOptionsAction.SetActivityMergeTime(it))
@@ -428,13 +426,29 @@ internal fun AniListTitleLanguage.toBaseLanguage(): AniListTitleLanguage = when 
     AniListTitleLanguage.NATIVE, AniListTitleLanguage.NATIVE_STYLISED -> AniListTitleLanguage.NATIVE
 }
 
-private val ACTIVITY_MERGE_PRESETS = listOf(0, 30, 60, 120, 360, 720, 1440, 20160)
+private const val MERGE_TWO_WEEKS = 20160
+
+// AniList reads anything above two weeks as Always, and its website saves 29160 for it.
+private const val MERGE_ALWAYS = 29160
+
+internal val ACTIVITY_MERGE_PRESETS =
+    listOf(0, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 10080, MERGE_TWO_WEEKS, MERGE_ALWAYS)
 
 internal fun activityMergeLabel(minutes: Int?): String = when {
     minutes == null -> "Default"
     minutes <= 0 -> "Never"
-    minutes >= 20160 -> "Always"
-    minutes < 60 -> "$minutes minutes"
-    minutes < 1440 -> "${minutes / 60} hour${if (minutes >= 120) "s" else ""}"
-    else -> "${minutes / 1440} day${if (minutes >= 2880) "s" else ""}"
+    minutes > MERGE_TWO_WEEKS -> "Always"
+    minutes % 10080 == 0 -> unitCount(minutes / 10080, "week")
+    minutes % 1440 == 0 -> unitCount(minutes / 1440, "day")
+    minutes % 60 == 0 -> unitCount(minutes / 60, "hour")
+    else -> unitCount(minutes, "minute")
+}
+
+private fun unitCount(count: Int, unit: String): String = if (count == 1) "1 $unit" else "$count ${unit}s"
+
+internal fun activityMergePreset(minutes: Int?): Int? = when {
+    minutes == null -> null
+    minutes <= 0 -> 0
+    minutes > MERGE_TWO_WEEKS -> MERGE_ALWAYS
+    else -> minutes.takeIf { it in ACTIVITY_MERGE_PRESETS }
 }

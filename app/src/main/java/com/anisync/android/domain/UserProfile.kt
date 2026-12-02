@@ -34,7 +34,11 @@ data class UserProfile(
     val donatorBadge: String? = null,
     val moderatorRoles: List<String> = emptyList(),
     val createdAt: Long? = null,
-    val previousNames: List<PreviousName> = emptyList()
+    val previousNames: List<PreviousName> = emptyList(),
+    /** AniList hides this profile's lists and activity from the viewer. */
+    val isLocked: Boolean = false,
+    /** Only followers this user approves see their profile, everyone else has to ask. */
+    val takesFollowRequests: Boolean = false
 )
 
 @Immutable
@@ -84,6 +88,7 @@ data class UserActivity(
     val progress: String? = null, // "1", "12 - 13"
     val mediaId: Int? = null,
     val mediaTitle: String = "",
+    val mediaTitles: TitleSet? = null,
     val mediaCoverUrl: String? = null,
     val mediaCover: CoverImage? = null,
     /** AniList cover-image accent color (hex, e.g. "#e85d75"); tints the list-activity card body. */

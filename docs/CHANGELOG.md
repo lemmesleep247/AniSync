@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Undo And Redo** - The format toolbar in the post, review and reply editors, and in the quick reply sheet, now starts with Undo and Redo, so a format tap on the wrong selection or a pasted link can be taken back. They work with Ctrl+Z and Ctrl+Shift+Z on a keyboard too.
 - **Tooltips** - The icon buttons in page top bars, the search bars, the list tools on a profile and a person's banner on a tablet now say what they do in a tooltip, on a long press or when a mouse hovers over them.
 - **Keyboard Shortcuts** - With a keyboard, Ctrl+F opens the search on Library, Discover and Forum, Esc closes it, and the down arrow moves from the field to the filters and results below it. Ctrl+F is listed with the system's keyboard shortcuts too.
+- **Ukrainian** - Ukrainian joins the in-app language picker.
+- **Follow Requests** - AniList's new Follower Requests setting is supported. On a profile that approves its followers the button reads Request to follow, then Requested, and tapping it again offers to cancel. Until they accept, their profile shows a lock and AniList's wording in place of its tabs. A request sent to you arrives in Notifications with Accept and Decline, alerts you behind its own switch, and waits in a Requests tab on your People page while your account takes requests. AniList Settings lists the requests you sent and lets you cancel them.
+- **Height** - Character and staff pages show AniList's new height field, in centimetres with feet and inches beside it, as a range when it changes, or as Initial height.
+- **Dub Names** - Picking a dub on a title's Characters tab shows the names that dub gives its characters, and every dub group of a language is a choice of its own.
+- **Full Staff Roles** - A staff role too long for its card opens in full with a tap.
 
 ### Changed
 
@@ -30,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Smoother Pages** - Collapsing page titles, the status bar fade on a title's page and the press on cards no longer rebuild the page on every frame. Look and Feel draws each section as it scrolls into view, and a profile's banner downloads once instead of twice.
 - **Animations** - The top bar snap, toasts, image zoom, charts, the calendar, onboarding, recaps and Updates now move on the app's motion, so they follow the new Motion choice, and the anime and manga toggle's corners now morph as you switch.
 - **Recap Time** - The time new recaps notify you is now picked on two scrolling wheels in a smaller dialog, Material's newer picker. The keyboard button beside them still switches to typing it.
+- **Posts As AniList Draws Them** - Posts, comments, reviews, bios and character and staff descriptions now arrive as the HTML AniList's website shows, with labelled, inline and nested spoilers built by AniList and the markup cleaned up. Blank lines inside centred text now show.
+- **Pasted Links** - A link pasted into a post or reply with letters from another alphabet, such as a title page with native titles on, keeps those letters instead of turning into a run of percent codes.
+- **Request Budget** - AniList now counts every query bundled into one request on its own. The app counts the same way, so it paces itself instead of running into the limit, and link previews and a profile's People page and forum posts ask only for what they show.
 
 ### Fixed
 
@@ -50,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Aired Dates** - On a narrow phone or at a larger display size, a title's Aired dates were cut off after two lines. A start and end date now take a row of their own in Information, and if they still have to wrap, they break between the two dates. A long hashtag such as #VINLAND_SAGA gets a row of its own too instead of breaking in the middle. (#188)
 - **Screen Reader** - TalkBack now reads the Library sort button by name, reads an editor's empty field as one item with its hint, and lands on a page's title when moving by headings.
 - **Keyboard Focus** - With a keyboard, the focused card or chip shows a ring in its own shape instead of a flat highlight.
+- **Title Language** - Titles follow your title language everywhere now. Favourites on a profile showed Romaji whatever it was set to, and related and recommended titles, reviews, activity, link cards in posts, share cards, airing reminders and the home screen widgets kept the language they were loaded in, so a change only reached some of the app. A change now shows everywhere at once. The title language picked while setting up the app is saved to your AniList account, so the next sync no longer switches it back. (#197)
+- **Character And Staff Names** - Character and staff pages named people in your title language instead of your AniList name language, and Statistics showed romaji names even with native names on. Names now follow the name language everywhere, and a change to it shows as soon as the app loads them again.
 - **Keyboard In Search** - With a keyboard, Tab could move focus onto the page hidden under an open search, leaving nothing on screen to show where it went. Focus now stays on the search.
 - **Character Backdrop** - On Android 11 and older, a character page without a backdrop showed the portrait behind the header sharp instead of blurred.
 - **Taller Scripts** - In Arabic, Persian and Tamil, wrapped lines could run into each other where the letters stand taller than the app's font. Each line now takes the height its letters need.
@@ -58,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Activity Merge Always** - Choosing Always for Merge consecutive activity in AniList Settings saved two weeks on AniList, while the app went on showing Always. It now saves AniList's own Always. The list offers every time the website does, 3 hours, 2 days, 3 days, 1 week and 2 weeks included, and marks the one your account holds, also when it was set on the website. If you picked Always in the app before, it now reads 2 weeks, so pick Always once more. (#192)
 - **Long Pickers** - A picker with more choices than fit on the screen, such as Merge consecutive activity on a phone in landscape, now scrolls below its title and opens on the current choice.
 - **Menu Values** - In the Feed menu, the current Merge window was squeezed beside its description and drawn one letter per line. A value next to a long description now keeps its width, and the description wraps before it.
+- **Rewatch Finish Date** - Finishing a rewatch with +1 replaced the date the title was first finished with today. It now keeps that date and counts the rewatch, and the editor no longer fills in a missing date for a rewatch, which AniList stopped doing too.
+- **Cut Off Labels** - In a row of equal buttons, such as the sort choices in Statistics or the tabs on a profile, a label too long for its share was cut off mid-word on a narrow phone, in a tablet's side pane or at a larger display size, so Chapters read Chapter and the Polish Godziny read Godzin. The labels in a row now share one size and are never cut. When they do not fit, the padding narrows and the icons step aside before the text shrinks, and if one label is far longer than the rest the buttons take widths that follow their labels. A row too narrow even for that ends a label in an ellipsis. (#198)
 
 ## [3.4.0] - 2026-11-11
 

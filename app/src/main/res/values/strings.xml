@@ -408,6 +408,8 @@
     <string name="notification_inbox_mark_read_on_open_desc">Treat opening the inbox as reading everything in it</string>
     <string name="notification_follows">New Followers</string>
     <string name="notification_follows_desc">When someone starts following you</string>
+    <string name="notification_follow_requests">Follow Requests</string>
+    <string name="notification_follow_requests_desc">When someone asks to follow you or accepts your request</string>
     <string name="notification_group_media">Media</string>
     <string name="notification_media_updates">Media Updates</string>
     <string name="notification_media_updates_desc">New related titles, data changes, merges and removals for titles on your lists</string>
@@ -443,6 +445,15 @@
     <string name="app_lock_unlock">Unlock</string>
     <string name="app_lock_unavailable">Set up a screen lock (PIN, pattern, password or biometrics) in your device settings first</string>
     <string name="settings_anilist_account">AniList Settings</string>
+    <string name="settings_sent_follow_requests">Sent follow requests</string>
+    <string name="settings_sent_follow_requests_desc">Requests still waiting for an answer</string>
+    <string name="sent_follow_requests_empty">No pending follow requests</string>
+    <string name="sent_follow_requests_empty_body">When you ask to follow someone who approves their followers, the request waits here until they answer.</string>
+    <string name="sent_follow_requests_failed">Nothing loaded</string>
+    <string name="sent_follow_requests_failed_body">Your sent follow requests could not be loaded.</string>
+    <string name="sent_follow_requests_retry">Retry</string>
+    <string name="sent_follow_requests_cancel">Cancel request</string>
+    <string name="sent_follow_requests_load_more">Load more</string>
     <string name="settings_anilist_account_desc">Accounts, adult content, languages, score format</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_desc">Episode alerts, forum activity</string>
@@ -676,6 +687,10 @@
     <string name="profile_try_again">Try again</string>
     <string name="profile_offline_saved_copy">Offline. This is the profile as it last loaded.</string>
     <string name="profile_unavailable_body">%1$s\'s profile is private or no longer exists. AniList gives apps the same answer for both, the website can tell you which.</string>
+    <string name="profile_locked_title">This profile is private</string>
+    <string name="profile_locked_body">Only followers %1$s has approved can see their lists and activity. Send a follow request to ask for access.</string>
+    <string name="profile_locked_pending">Your follow request to %1$s is still pending.</string>
+    <string name="profile_locked_signed_out">Sign in and send %1$s a follow request to see their lists and activity.</string>
     <string name="profile_rate_limited_error">AniList is limiting requests right now. Wait a moment, then try again.</string>
     <string name="profile_tab_overview">Overview</string>
     <string name="profile_tab_activity">Activity</string>
@@ -743,6 +758,7 @@
     <string name="profile_social_following">Following</string>
     <string name="profile_social_followers">Followers</string>
     <string name="profile_social_mutuals">Mutual Followers</string>
+    <string name="profile_social_requests">Requests</string>
     <string name="profile_remove_follower_title">Remove follower?</string>
     <string name="profile_remove_follower_body">%1$s will no longer follow you.</string>
     <string name="profile_remove_follower_confirm">Remove</string>
@@ -1100,6 +1116,7 @@
     <string name="a11y_in_your_list">In your list: %1$s</string>
     <string name="a11y_character_image">Image of %1$s</string>
     <string name="a11y_staff_image">Image of %1$s</string>
+    <string name="a11y_show_full_role">Show the full role</string>
     <string name="a11y_user_avatar">Profile picture for %1$s</string>
     <!-- Accessibility: Live Region Announcements -->
     <string name="a11y_error_occurred">Error: %1$s</string>
@@ -1307,6 +1324,11 @@
     <string name="person_attr_gender">Gender</string>
     <string name="person_attr_age">Age</string>
     <string name="person_attr_blood_type">Blood type</string>
+    <string name="person_attr_height">Height</string>
+    <string name="person_attr_initial_height">Initial height</string>
+    <string name="person_height_value">%1$s cm</string>
+    <string name="person_height_value_imperial">%1$s cm (%2$s)</string>
+    <string name="person_height_range">%1$s - %2$s</string>
     <string name="person_attr_birthday">Birthday</string>
     <string name="person_attr_date_of_death">Died</string>
     <string name="person_attr_hometown">Hometown</string>
@@ -1428,6 +1450,16 @@
     <string name="profile_unfollow_title">Unfollow %1$s?</string>
     <string name="profile_unfollow_body">%1$s\'s activity leaves your Following feed. You can follow again from this page at any time.</string>
     <string name="profile_unfollow_confirm">Unfollow</string>
+    <string name="profile_unfollow_body_requests">Only followers %1$s approves can see their profile, so following again means sending a new request.</string>
+    <string name="profile_request_follow">Request to follow</string>
+    <string name="profile_follow_requested">Requested</string>
+    <string name="profile_person_request">Request</string>
+    <string name="profile_follow_request_sent">Follow request sent</string>
+    <string name="profile_follow_request_cancelled">Follow request cancelled</string>
+    <string name="profile_cancel_follow_request_title">Cancel follow request?</string>
+    <string name="profile_cancel_follow_request_body">%1$s will no longer see your request to follow them.</string>
+    <string name="profile_cancel_follow_request_confirm">Cancel request</string>
+    <string name="profile_cancel_follow_request_keep">Keep request</string>
     <string name="profile_list_you">You</string>
     <string name="profile_list_sort_updated">Last updated</string>
     <string name="profile_list_sort_their_score">Their score</string>
@@ -1578,6 +1610,8 @@
     <string name="profile_people_empty_followers_own_body">When someone follows you, they show up here. Sharing your profile is the quickest way to be found.</string>
     <string name="profile_people_empty_mutual_own">No mutuals yet</string>
     <string name="profile_people_empty_mutual_own_body">People you follow who follow you back show up here.</string>
+    <string name="profile_people_empty_requests">No follow requests</string>
+    <string name="profile_people_empty_requests_body">When someone asks to follow you, they show up here.</string>
     <string name="profile_people_empty_following">%1$s doesn\'t follow anyone yet</string>
     <string name="profile_people_empty_followers">No one follows %1$s yet</string>
     <string name="profile_people_empty_mutual">%1$s has no mutuals yet</string>
@@ -2237,6 +2271,8 @@
         <item quantity="other">%1$d new messages</item>
     </plurals>
     <string name="notification_following">Started following you</string>
+    <string name="notification_follow_request">Wants to follow you</string>
+    <string name="notification_follow_request_accepted">Accepted your follow request</string>
     <!-- Notifications: the kind of post a notification points at, substituted into the lines above -->
     <string name="notification_kind_status">status update</string>
     <string name="notification_kind_anime_list">anime list update</string>
@@ -2316,6 +2352,12 @@
     <string name="notifications_item_commented_subscribed">%1$s commented in a thread you are subscribed to</string>
     <string name="notifications_item_mentioned_comment">%1$s mentioned you in a comment</string>
     <string name="notifications_item_following">%1$s started following you</string>
+    <string name="notifications_item_follow_request">%1$s wants to follow you</string>
+    <string name="notifications_item_follow_request_accepted">%1$s accepted your follow request</string>
+    <string name="follow_request_accept">Accept</string>
+    <string name="follow_request_decline">Decline</string>
+    <string name="follow_request_accepted_toast">%1$s now follows you</string>
+    <string name="follow_request_declined_toast">Declined %1$s\'s follow request</string>
     <string name="notifications_item_episode">Episode %1$d</string>
     <!-- Site-wide media changes announced by AniList moderators -->
     <string name="notifications_item_media_added_fallback">A new title</string>

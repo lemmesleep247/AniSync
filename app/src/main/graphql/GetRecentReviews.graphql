@@ -13,7 +13,7 @@ query GetRecentReviews(
     reviews(mediaType: $mediaType, mediaId: $mediaId, userId: $userId, sort: $sort) {
       id
       summary
-      body(asHtml: true)
+      body(asHtml: true, htmlVersion: 2)
       rating
       ratingAmount
       userRating
@@ -24,6 +24,9 @@ query GetRecentReviews(
         id
         title {
           userPreferred
+          romaji
+          english
+          native
         }
         coverImage {
           medium

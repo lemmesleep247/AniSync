@@ -91,6 +91,7 @@ import com.anisync.android.presentation.details.components.PersonCharacterRow
 import com.anisync.android.presentation.details.components.PersonDropdownChip
 import com.anisync.android.presentation.details.components.PersonEmptyState
 import com.anisync.android.presentation.details.components.PersonFact
+import com.anisync.android.presentation.details.components.personHeightFact
 import com.anisync.android.presentation.details.components.PersonFactsCard
 import com.anisync.android.presentation.details.components.PersonHero
 import com.anisync.android.presentation.details.components.PersonListFooter
@@ -112,7 +113,6 @@ import com.anisync.android.presentation.util.LocalPaneIsRoot
 import com.anisync.android.presentation.util.TransitionKeys
 import com.anisync.android.presentation.util.copyOnLongPress
 import com.anisync.android.presentation.util.rememberCopyToClipboard
-import com.anisync.android.util.getName
 import com.anisync.android.util.getTitle
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -138,7 +138,7 @@ fun StaffDetailsScreen(
     val details = (uiState as? StaffDetailsUiState.Success)?.details
     // The row's name is on the page before the rest of it, so the bar and the trail can say it.
     val named = details ?: (uiState as? StaffDetailsUiState.Partial)?.details
-    val trailLabel = named?.let { TrailLabel(it.getName(titleLanguage), TrailKind.STAFF) }
+    val trailLabel = named?.let { TrailLabel(it.nameUserPreferred, TrailKind.STAFF) }
     LaunchedEffect(trailLabel) { trailLabel?.let(onTrailLabel) }
     // The wide layout hands the name to the banner as the header collapses, so the app bar title
     // would only say it twice.
@@ -174,7 +174,7 @@ fun StaffDetailsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (wideLayout) return@Scaffold
-            val title = named?.getName(titleLanguage) ?: ""
+            val title = named?.nameUserPreferred ?: ""
             val overBanner = !isScrolled
             val iconTint = bannerChromeTint(overBanner)
             val chromeColors = bannerChromeColors(overBanner)
@@ -328,14 +328,14 @@ private fun StaffDetailsContent(
     // are best known for and says so — rather than blurring their portrait into a backdrop.
     // Voiced work first: for a voice actor the show people know them from is a role, not a
     // production credit. Directors and composers have no voiced characters and fall through.
-    val backdrop = remember(staff.productionMedia, staff.voicedCharacters) {
+    val backdrop = remember(staff.productionMedia, staff.voicedCharacters, titleLanguage) {
         staff.voicedCharacters
             .flatMap { it.mediaAppearances }
             .firstOrNull { it.bannerUrl != null }
-            ?.let { it.bannerUrl to it.mediaTitle }
+            ?.let { it.bannerUrl to it.getTitle(titleLanguage) }
             ?: staff.productionMedia
                 .firstOrNull { it.bannerUrl != null }
-                ?.let { it.bannerUrl to it.titleUserPreferred }
+                ?.let { it.bannerUrl to it.getTitle(titleLanguage) }
     }
 
     // Same rule as the character screen: show a count only when it is one. AniList caps these
@@ -392,7 +392,7 @@ private fun StaffDetailsContent(
             }
             .let { list ->
                 if (characterSortIndex == 1) {
-                    list.sortedBy { it.characterName }
+                    list.sortedBy { it.characterNameUserPreferred }
                 } else {
                     list
                 }
@@ -426,13 +426,13 @@ private fun StaffDetailsContent(
         PersonHero(
             imageUrl = staff.imageUrl,
             backdropUrl = backdrop?.first,
-            name = staff.getName(titleLanguage),
-            nativeName = staff.nativeName,
+            name = staff.nameUserPreferred,
+            nativeName = staff.nativeName?.takeIf { it != staff.nameUserPreferred },
             nameClipLabel = stringResource(R.string.clip_label_staff_name),
             metaLine = metaLine,
             favourites = staff.favourites,
             pendingFacts = partial,
-            contentDescription = staff.getName(titleLanguage),
+            contentDescription = staff.nameUserPreferred,
             transitionKey = TransitionKeys.staffImage(staff.id),
             onImageClick = { showImageViewer = true },
             backdropCredit = backdrop?.second,
@@ -521,8 +521,8 @@ private fun StaffDetailsContent(
                         val primary = character.mediaAppearances.firstOrNull()
                         val morph = rememberMorphSource(Morphs.CHARACTER, character.characterId, StaffCharactersSource)
                         PersonCharacterRow(
-                            name = character.getName(titleLanguage),
-                            nativeName = character.characterNameNative,
+                            name = character.characterNameUserPreferred,
+                            nativeName = character.characterNameNative?.takeIf { it != character.characterNameUserPreferred },
                             imageUrl = character.characterImageUrl,
                             role = primary?.characterRole,
                             primaryTitle = primary?.getTitle(titleLanguage),
@@ -646,8 +646,8 @@ private fun StaffDetailsContent(
             portraitUrl = staff.imageUrl,
             portraitTransitionKey = TransitionKeys.staffImage(staff.id),
             onPortraitClick = { showImageViewer = true },
-            name = staff.getName(titleLanguage),
-            nativeName = staff.nativeName,
+            name = staff.nameUserPreferred,
+            nativeName = staff.nativeName?.takeIf { it != staff.nameUserPreferred },
             nameClipLabel = stringResource(R.string.clip_label_staff_name),
             metaLine = metaLine,
             favourites = staff.favourites,
@@ -683,7 +683,7 @@ private fun StaffDetailsContent(
         val copiedMessage = stringResource(R.string.copied_name)
         AppModalBottomSheet(onDismissRequest = { showNamesSheet = false }) {
             PersonNamesSheetContent(
-                subject = staff.getName(titleLanguage),
+                subject = staff.nameUserPreferred,
                 preferredName = staff.nameUserPreferred,
                 fullName = staff.name,
                 nativeName = staff.nativeName,
@@ -766,6 +766,7 @@ private fun staffFacts(staff: StaffDetails): List<PersonFact> {
                 )
             )
         }
+        personHeightFact(staff.height, scheme.tertiary)?.let { add(it) }
         staff.dateOfBirth?.takeUnless { it.isBlank() }?.let {
             add(
                 PersonFact(

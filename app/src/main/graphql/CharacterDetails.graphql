@@ -11,7 +11,7 @@ query GetCharacterDetails($id: Int!, $page: Int = 1) {
         image {
             large
         }
-        description(asHtml: true)
+        description(asHtml: true, htmlVersion: 2)
         gender
         age
         dateOfBirth {
@@ -20,6 +20,9 @@ query GetCharacterDetails($id: Int!, $page: Int = 1) {
             day
         }
         bloodType
+        height {
+            ...PersonHeightFields
+        }
         favourites
         isFavourite
         media(page: $page, perPage: 25, sort: [POPULARITY_DESC]) {

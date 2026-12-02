@@ -79,6 +79,7 @@ import com.anisync.android.presentation.navigation.morphCard
 import com.anisync.android.presentation.navigation.rememberCoverState
 import com.anisync.android.presentation.util.AppMotion
 import com.anisync.android.presentation.util.LocalLibraryStatuses
+import com.anisync.android.presentation.util.LocalTitleLanguage
 import com.anisync.android.presentation.util.TransitionKeys
 import com.anisync.android.presentation.util.bouncyClickable
 import com.anisync.android.presentation.util.bouncyCombinedClickable
@@ -87,7 +88,6 @@ import com.anisync.android.presentation.util.formatAsTitle
 import com.anisync.android.presentation.util.rememberCopyToClipboard
 import com.anisync.android.ui.theme.ExpressiveShapes
 import com.anisync.android.ui.theme.emphasis
-import com.anisync.android.util.getName
 import com.anisync.android.util.getTitle
 
 /**
@@ -279,13 +279,12 @@ fun StaffItem(
             color = MaterialTheme.colorScheme.primary
         )
         if (roleText.isNotEmpty()) {
-            Text(
+            RoleText(
                 text = roleText,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
         }
     }
@@ -337,7 +336,7 @@ fun MediaRoleItem(
         }
 
         Text(
-            text = media.titleUserPreferred,
+            text = media.getTitle(LocalTitleLanguage.current),
             style = MaterialTheme.typography.labelMedium.emphasis(),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -365,6 +364,7 @@ fun RelationItem(
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
     PrepareArtworkPalette(relation.header?.coverColor)
+    val title = relation.getTitle(LocalTitleLanguage.current)
     val imageShape = ExpressiveShapes.mediaCover
     val listStatus = LocalLibraryStatuses.current[relation.id]
     val coverData = relation.cover.url() ?: relation.coverUrl
@@ -455,7 +455,7 @@ fun RelationItem(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = relation.titleUserPreferred,
+                text = title,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -476,6 +476,7 @@ fun RecommendationItem(
     transitionPrefix: String = TransitionKeys.RECOMMENDATIONS
 ) {
     PrepareArtworkPalette(recommendation.header?.coverColor)
+    val title = recommendation.getTitle(LocalTitleLanguage.current)
     val imageShape = ExpressiveShapes.mediaCover
     val listStatus = LocalLibraryStatuses.current[recommendation.id]
     val coverData = recommendation.cover.url() ?: recommendation.coverUrl
@@ -519,7 +520,7 @@ fun RecommendationItem(
                         onClick()
                     },
                     role = Role.Button,
-                    onClickLabel = recommendation.titleUserPreferred
+                    onClickLabel = title
                 )
                 .morphCard(Morphs.titleKey(transitionPrefix, recommendation.id), imageShape)
                 .padding(bottom = dimensionResource(R.dimen.spacing_small))
@@ -553,7 +554,7 @@ fun RecommendationItem(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = recommendation.titleUserPreferred,
+                text = title,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -613,7 +614,7 @@ fun RecommendationItem(
 @Composable
 fun VoicedCharacterItem(
     voicedCharacter: VoicedCharacter,
-    titleLanguage: com.anisync.android.data.TitleLanguage = com.anisync.android.data.TitleLanguage.ROMAJI,
+    titleLanguage: com.anisync.android.data.TitleLanguage = LocalTitleLanguage.current,
     onCharacterClick: () -> Unit,
     onMediaClick: (Int) -> Unit,
     transitionPrefix: String = TransitionKeys.STAFF,
@@ -627,7 +628,7 @@ fun VoicedCharacterItem(
     val copyLabel = stringResource(R.string.a11y_action_copy)
     val nameClipLabel = stringResource(R.string.clip_label_character_name)
     val copiedNameMessage = stringResource(R.string.copied_name)
-    val voicedName = voicedCharacter.getName(titleLanguage)
+    val voicedName = voicedCharacter.characterNameUserPreferred
     val titleSpatialSpec = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
         AppMotion.rememberSlowSpatialSpec()
     } else {

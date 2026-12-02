@@ -50,6 +50,7 @@ import com.anisync.android.domain.StaffInfo
 import com.anisync.android.domain.VoiceActor
 import com.anisync.android.presentation.components.AppCircularProgressIndicator
 import com.anisync.android.presentation.details.components.CharacterItem
+import com.anisync.android.presentation.details.components.RoleText
 import com.anisync.android.presentation.details.components.StaffItem
 import com.anisync.android.presentation.navigation.MorphSource
 import com.anisync.android.presentation.navigation.Morphs
@@ -120,12 +121,13 @@ fun List<CharacterInfo>.applyCharacterRole(role: CharacterRoleFilter): List<Char
 
 /**
  * Distinct voice-actor languages across the loaded cast, Japanese first then alphabetical —
- * drives the Characters language picker. Empty for manga / casts with no VAs (hides the chip).
+ * drives the Characters language picker. A dub group is its own choice, "English (Netflix)", as on
+ * the website. Empty for manga / casts with no VAs (hides the chip).
  */
 fun availableVoiceActorLanguages(characters: List<CharacterInfo>): List<String> {
     val languages = characters
         .flatMap { it.voiceActors }
-        .mapNotNull { it.language?.takeIf { lang -> lang.isNotBlank() } }
+        .mapNotNull { it.languageKey }
         .distinct()
     return languages.sortedWith(
         compareByDescending<String> { it.equals("Japanese", ignoreCase = true) }
@@ -136,9 +138,12 @@ fun availableVoiceActorLanguages(characters: List<CharacterInfo>): List<String> 
 /** The voice actor for [language], or the first VA when no language is selected/matches. */
 fun CharacterInfo.voiceActorFor(language: String?): VoiceActor? {
     if (voiceActors.isEmpty()) return null
-    return language?.let { lang -> voiceActors.firstOrNull { it.language.equals(lang, ignoreCase = true) } }
+    return language?.let { lang -> voiceActors.firstOrNull { it.languageKey.equals(lang, ignoreCase = true) } }
         ?: voiceActors.first()
 }
+
+/** A dub's name for the character when the role shown has one, the website switches it the same way. */
+internal fun CharacterInfo.nameFor(voiceActor: VoiceActor?): String = voiceActor?.characterName ?: nameUserPreferred
 
 // ---- LazyListScope emitters (the tab body lives in the shared details LazyColumn) ----
 
@@ -555,7 +560,7 @@ private fun CastGridCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = character.nameUserPreferred,
+            text = character.nameFor(voiceActor),
             style = MaterialTheme.typography.labelMedium.emphasis(),
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
@@ -610,7 +615,7 @@ internal fun CastListCard(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = character.nameUserPreferred,
+                    text = character.nameFor(voiceActor),
                     style = MaterialTheme.typography.titleSmall.emphasis(),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -640,7 +645,7 @@ internal fun CastListCard(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End
                     )
-                    voiceActor.language?.let {
+                    voiceActor.languageKey?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.labelSmall,
@@ -716,12 +721,11 @@ internal fun StaffListCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (roleText.isNotEmpty()) {
-                    Text(
+                    RoleText(
                         text = roleText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
             }

@@ -1111,8 +1111,11 @@ class AppSettings @Inject constructor(
      * Set the preferred title language.
      */
     fun setTitleLanguage(language: TitleLanguage) {
+        val changed = _titleLanguage.value != language
         _titleLanguage.value = language
         prefs.edit().putInt(KEY_TITLE_LANGUAGE, language.ordinal).apply()
+        // Widgets draw titles too and only repaint when told to.
+        if (changed) runCatching { WidgetRefresh.all(context) }
     }
 
     /**
@@ -1772,5 +1775,6 @@ enum class AppLocale(val tag: String, val displayName: String) {
     TAMIL("ta", "தமிழ்"),
     INDONESIAN("id", "Bahasa Indonesia"),
     POLISH("pl", "Polski"),
-    CHINESE_TRADITIONAL("zh-TW", "繁體中文")
+    CHINESE_TRADITIONAL("zh-TW", "繁體中文"),
+    UKRAINIAN("uk", "Українська")
 }

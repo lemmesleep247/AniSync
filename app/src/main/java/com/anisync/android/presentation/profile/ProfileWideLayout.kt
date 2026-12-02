@@ -506,7 +506,8 @@ private fun ProfileIdentityColumn(
                 {
                     ProfileActionButtons(
                         isOwnProfile = isOwnProfile,
-                        isFollowing = uiState.isFollowingUser,
+                        followButton = uiState.followButton,
+                        canMessage = !profile.isLocked,
                         isFollowLoading = uiState.isFollowLoading,
                         onFollowClick = { onAction(ProfileAction.ToggleFollow) },
                         onMessageClick = { onAction(ProfileAction.ShowMessageComposer) },
@@ -544,7 +545,7 @@ private fun ProfileIdentityColumn(
                             Spacer(modifier = Modifier.height(16.dp))
                             AsyncRichTextRenderer(html = about, modifier = Modifier.fillMaxWidth())
                         }
-                        ProfileAboutExtras(profile = profile, horizontalPadding = 0.dp)
+                        if (!profile.isLocked) ProfileAboutExtras(profile = profile, horizontalPadding = 0.dp)
                     }
                 }
             ),

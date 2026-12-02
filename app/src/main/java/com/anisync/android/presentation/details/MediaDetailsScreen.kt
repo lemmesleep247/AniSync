@@ -927,22 +927,12 @@ fun DetailsPageContent(
     topBarHeight: Dp
 ) {
     val headerKnown = known?.header != false
-    val displayCharacters = remember(details.characters, titleLanguage) {
-        details.characters.distinctBy { it.id }.take(10).map { character ->
-            character.copy(
-                nameUserPreferred = when (titleLanguage) {
-                    TitleLanguage.ROMAJI -> character.nameUserPreferred
-                    TitleLanguage.ENGLISH -> character.nameUserPreferred
-                    TitleLanguage.NATIVE -> character.nameNative ?: character.nameUserPreferred
-                }
-            )
-        }
+    val displayCharacters = remember(details.characters) {
+        details.characters.distinctBy { it.id }.take(10)
     }
 
-    val displayRelations = remember(details.relations, titleLanguage) {
-        details.relations.take(10)
-            .distinctBy { "${it.id}_${it.relationType}" }
-            .map { relation -> relation.copy(titleUserPreferred = relation.getTitle(titleLanguage)) }
+    val displayRelations = remember(details.relations) {
+        details.relations.take(10).distinctBy { "${it.id}_${it.relationType}" }
     }
 
     val displayRecommendations = remember(details.recommendations) {

@@ -1,7 +1,8 @@
 query GetNotifications(
   $page: Int = 1,
   $perPage: Int = 20,
-  $typeIn: [NotificationType] = null,
+  # No default: AniList answers HTTP 500 to type_in: null, a variable left out is fine.
+  $typeIn: [NotificationType],
   # Default false: resetting the unread count is a deliberate act of the inbox screen only.
   $resetCount: Boolean = false
 ) {
@@ -9,12 +10,12 @@ query GetNotifications(
     pageInfo {
       hasNextPage
       currentPage
-      total
     }
+    # AniList refuses the whole query past a complexity of 500, and every field of every type below
+    # counts (QueryComplexityTest). So no type asks for its own `type`, the mapper knows it already.
     notifications(type_in: $typeIn, resetNotificationCount: $resetCount) {
       ... on AiringNotification {
         id
-        type
         episode
         contexts
         createdAt
@@ -24,7 +25,23 @@ query GetNotifications(
       }
       ... on FollowingNotification {
         id
-        type
+        context
+        createdAt
+        user {
+          ...NotifUser
+        }
+      }
+      ... on FollowRequestNotification {
+        id
+        context
+        pending
+        createdAt
+        user {
+          ...NotifUser
+        }
+      }
+      ... on FollowRequestAcceptedNotification {
+        id
         context
         createdAt
         user {
@@ -33,7 +50,6 @@ query GetNotifications(
       }
       ... on ActivityLikeNotification {
         id
-        type
         activityId
         context
         createdAt
@@ -46,7 +62,6 @@ query GetNotifications(
       }
       ... on ActivityReplyNotification {
         id
-        type
         activityId
         context
         createdAt
@@ -59,7 +74,6 @@ query GetNotifications(
       }
       ... on ActivityReplySubscribedNotification {
         id
-        type
         activityId
         context
         createdAt
@@ -72,7 +86,6 @@ query GetNotifications(
       }
       ... on ActivityReplyLikeNotification {
         id
-        type
         activityId
         context
         createdAt
@@ -85,7 +98,6 @@ query GetNotifications(
       }
       ... on ActivityMentionNotification {
         id
-        type
         activityId
         context
         createdAt
@@ -98,7 +110,6 @@ query GetNotifications(
       }
       ... on ActivityMessageNotification {
         id
-        type
         activityId
         context
         createdAt
@@ -107,12 +118,11 @@ query GetNotifications(
         }
         message {
           id
-          message(asHtml: true)
+          message(asHtml: true, htmlVersion: 2)
         }
       }
       ... on ThreadCommentReplyNotification {
         id
-        type
         context
         createdAt
         user {
@@ -124,12 +134,11 @@ query GetNotifications(
         }
         comment {
           id
-          comment(asHtml: true)
+          comment(asHtml: true, htmlVersion: 2)
         }
       }
       ... on ThreadCommentSubscribedNotification {
         id
-        type
         context
         createdAt
         user {
@@ -141,12 +150,11 @@ query GetNotifications(
         }
         comment {
           id
-          comment(asHtml: true)
+          comment(asHtml: true, htmlVersion: 2)
         }
       }
       ... on ThreadCommentMentionNotification {
         id
-        type
         context
         createdAt
         user {
@@ -158,12 +166,11 @@ query GetNotifications(
         }
         comment {
           id
-          comment(asHtml: true)
+          comment(asHtml: true, htmlVersion: 2)
         }
       }
       ... on ThreadLikeNotification {
         id
-        type
         context
         createdAt
         user {
@@ -176,7 +183,6 @@ query GetNotifications(
       }
       ... on ThreadCommentLikeNotification {
         id
-        type
         context
         createdAt
         user {
@@ -188,12 +194,11 @@ query GetNotifications(
         }
         comment {
           id
-          comment(asHtml: true)
+          comment(asHtml: true, htmlVersion: 2)
         }
       }
       ... on RelatedMediaAdditionNotification {
         id
-        type
         mediaId
         context
         createdAt
@@ -203,7 +208,6 @@ query GetNotifications(
       }
       ... on MediaDataChangeNotification {
         id
-        type
         mediaId
         context
         reason
@@ -214,7 +218,6 @@ query GetNotifications(
       }
       ... on MediaMergeNotification {
         id
-        type
         mediaId
         deletedMediaTitles
         context
@@ -226,7 +229,6 @@ query GetNotifications(
       }
       ... on MediaDeletionNotification {
         id
-        type
         deletedMediaTitle
         context
         reason
@@ -234,7 +236,6 @@ query GetNotifications(
       }
       ... on MediaSubmissionUpdateNotification {
         id
-        type
         contexts
         status
         notes
@@ -246,7 +247,6 @@ query GetNotifications(
       }
       ... on StaffSubmissionUpdateNotification {
         id
-        type
         contexts
         status
         notes
@@ -263,7 +263,6 @@ query GetNotifications(
       }
       ... on CharacterSubmissionUpdateNotification {
         id
-        type
         contexts
         status
         notes
@@ -293,6 +292,8 @@ fragment NotifUser on User {
 
 fragment NotifMedia on Media {
   id
+  # Only userPreferred: AniList builds it from the account's title language, which the app's setting
+  # mirrors, and the inbox is never cached. romaji, english and native would take the query past 500.
   title {
     userPreferred
   }
@@ -308,7 +309,7 @@ fragment NotifActivity on ActivityUnion {
   __typename
   ... on TextActivity {
     id
-    text(asHtml: true)
+    text(asHtml: true, htmlVersion: 2)
   }
   ... on ListActivity {
     id
@@ -321,6 +322,6 @@ fragment NotifActivity on ActivityUnion {
   }
   ... on MessageActivity {
     id
-    message(asHtml: true)
+    message(asHtml: true, htmlVersion: 2)
   }
 }

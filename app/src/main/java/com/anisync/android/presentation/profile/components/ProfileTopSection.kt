@@ -42,6 +42,7 @@ import com.anisync.android.presentation.navigation.LocalAppTransitions
 import com.anisync.android.presentation.navigation.LocalCoverMorph
 import com.anisync.android.presentation.navigation.LocalNavEntryId
 import com.anisync.android.presentation.navigation.coverMorphCard
+import com.anisync.android.presentation.profile.FollowButton
 import com.anisync.android.presentation.profile.ProfileHandoffs
 import com.anisync.android.presentation.profile.ProfileSocialTab
 import com.anisync.android.presentation.profile.ProfileTab
@@ -67,6 +68,7 @@ fun ProfileTopSection(
     onEditProfileClick: () -> Unit,
     onShowBiography: () -> Unit,
     isFollowing: Boolean = false,
+    followButton: FollowButton = FollowButton.FOLLOW,
     isFollowerOfViewer: Boolean = false,
     isFollowLoading: Boolean = false,
     onFollowClick: () -> Unit = {},
@@ -127,29 +129,32 @@ fun ProfileTopSection(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
-            var morphModifier: Modifier = Modifier
-            if (aboutSharedTransitionScope != null && aboutAnimatedVisibilityScope != null && aboutMorph != null && aboutMorphKey != null) {
-                CompositionLocalProvider(
-                    LocalCoverMorph provides aboutMorph,
-                    LocalAppTransitions provides null,
-                    LocalNavEntryId provides null,
-                ) {
-                    morphModifier = with(aboutSharedTransitionScope) {
-                        coverMorphCard(
-                            key = aboutMorphKey,
-                            animatedVisibilityScope = aboutAnimatedVisibilityScope,
-                            shape = RoundedCornerShape(20.dp),
-                        )
+            // A locked profile has no bio or details to open.
+            if (!profile.isLocked) {
+                Spacer(modifier = Modifier.height(12.dp))
+                var morphModifier: Modifier = Modifier
+                if (aboutSharedTransitionScope != null && aboutAnimatedVisibilityScope != null && aboutMorph != null && aboutMorphKey != null) {
+                    CompositionLocalProvider(
+                        LocalCoverMorph provides aboutMorph,
+                        LocalAppTransitions provides null,
+                        LocalNavEntryId provides null,
+                    ) {
+                        morphModifier = with(aboutSharedTransitionScope) {
+                            coverMorphCard(
+                                key = aboutMorphKey,
+                                animatedVisibilityScope = aboutAnimatedVisibilityScope,
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                        }
                     }
                 }
-            }
-            Box(modifier = Modifier.fillMaxWidth().then(morphModifier)) {
-                BioPreview(
-                    about = profile.about,
-                    previousNamesCount = profile.previousNames.size,
-                    onOpen = onShowBiography,
-                )
+                Box(modifier = Modifier.fillMaxWidth().then(morphModifier)) {
+                    BioPreview(
+                        about = profile.about,
+                        previousNamesCount = profile.previousNames.size,
+                        onOpen = onShowBiography,
+                    )
+                }
             }
         }
 
@@ -162,9 +167,10 @@ fun ProfileTopSection(
 
         ProfileActionButtons(
             isOwnProfile = isOwnProfile,
-            isFollowing = isFollowing,
+            followButton = followButton,
             isFollowLoading = isFollowLoading,
             onFollowClick = onFollowClick,
+            canMessage = !profile.isLocked,
             onMessageClick = onMessageClick,
             onEditProfileClick = onEditProfileClick,
             onNotificationsClick = onNotificationsClick,

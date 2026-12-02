@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -85,6 +88,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.anisync.android.R
 import com.anisync.android.domain.CoverImage
+import com.anisync.android.domain.PersonHeight
 import com.anisync.android.domain.url
 import com.anisync.android.presentation.components.AppCircularProgressIndicator
 import com.anisync.android.presentation.components.ListIndicator
@@ -129,6 +133,31 @@ data class PersonFact(
     val icon: ImageVector,
     val tint: Color
 )
+
+/**
+ * Height the way the website writes it, 169.5 cm (5'7") or a range like 150 - 160 cm (4'11" - 5'3"),
+ * and Initial height for someone measured when first introduced.
+ */
+@Composable
+internal fun personHeightFact(height: PersonHeight?, tint: Color): PersonFact? {
+    val (low, high) = height?.ends ?: return null
+    val resources = LocalResources.current
+    val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 } }
+    fun span(a: String, b: String) = if (a == b) a else resources.getString(R.string.person_height_range, a, b)
+    val metric = span(numbers.format(low.metric), numbers.format(high.metric))
+    val imperial = if (low.imperial != null && high.imperial != null) span(low.imperial, high.imperial) else null
+    return PersonFact(
+        label = stringResource(if (height.isInitial) R.string.person_attr_initial_height else R.string.person_attr_height),
+        value = if (imperial != null) {
+            stringResource(R.string.person_height_value_imperial, metric, imperial)
+        } else {
+            stringResource(R.string.person_height_value, metric)
+        },
+        icon = Icons.Default.Height,
+        tint = tint
+    )
+}
 
 /** A tab in [PersonTabs]; [count] is shown as a badge when known. */
 @Immutable
@@ -407,7 +436,7 @@ fun PersonFactsCard(
 @Composable
 private fun PersonFactTile(fact: PersonFact, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.height(40.dp),
+        modifier = modifier.heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -433,11 +462,12 @@ private fun PersonFactTile(fact: PersonFact, modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // A height range with feet and inches beside it needs the second line.
             Text(
                 text = fact.value,
                 style = MaterialTheme.typography.labelLarge.emphasis(),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1167,12 +1197,11 @@ fun CreditRow(
                 )
                 if (!role.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
-                    Text(
+                    RoleText(
                         text = role,
                         style = MaterialTheme.typography.labelSmall.emphasis(),
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
                 Spacer(Modifier.height(4.dp))

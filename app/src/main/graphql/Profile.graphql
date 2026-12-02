@@ -13,7 +13,7 @@ query GetUserProfile($name: String, $includeViewer: Boolean = false) {
       large
     }
     bannerImage
-    about(asHtml: true)
+    about(asHtml: true, htmlVersion: 2)
     aboutRaw: about(asHtml: false)
     updatedAt
     donatorTier
@@ -116,6 +116,8 @@ query GetFullUserProfile(
   User(id: $userId, name: $name) {
     name
     id
+    isLocked
+    privacy
     options {
       profileColor
     }
@@ -123,7 +125,7 @@ query GetFullUserProfile(
       large
     }
     bannerImage
-    about(asHtml: true)
+    about(asHtml: true, htmlVersion: 2)
     aboutRaw: about(asHtml: false)
     updatedAt
     donatorTier
@@ -260,7 +262,7 @@ fragment ActivityFields on ActivityUnion {
   ... on TextActivity {
     id
     type
-    text(asHtml: true)
+    text(asHtml: true, htmlVersion: 2)
     textRaw: text(asHtml: false)
     createdAt
     likeCount
@@ -292,7 +294,7 @@ fragment ActivityFields on ActivityUnion {
   ... on MessageActivity {
     id
     type
-    message(asHtml: true)
+    message(asHtml: true, htmlVersion: 2)
     rawMessage: message(asHtml: false)
     createdAt
     likeCount
@@ -380,11 +382,22 @@ query GetUserActivitiesPage($userId: Int, $page: Int!, $perPage: Int = 50, $type
 mutation UpdateAbout($about: String) {
   UpdateUser(about: $about) {
     id
-    about(asHtml: true)
+    about(asHtml: true, htmlVersion: 2)
   }
 }
-query GetUserSocialData($userId: Int!, $page: Int = 1, $sort: [UserSort] = [ID_DESC]) {
-  following: Page(page: $page, perPage: 25) {
+
+# AniList charges each of these pages on its own, so a caller asks only for the lists it shows.
+query GetUserSocialData(
+  $userId: Int!,
+  $page: Int = 1,
+  $sort: [UserSort] = [ID_DESC],
+  $withFollowing: Boolean = true,
+  $withFollowers: Boolean = true,
+  $withMutuals: Boolean = true,
+  $withThreads: Boolean = true,
+  $withComments: Boolean = true
+) {
+  following: Page(page: $page, perPage: 25) @include(if: $withFollowing) {
     pageInfo {
       hasNextPage
       total
@@ -396,9 +409,11 @@ query GetUserSocialData($userId: Int!, $page: Int = 1, $sort: [UserSort] = [ID_D
         large
       }
       isFollowing
+      isFollowRequested
+      privacy
     }
   }
-  followers: Page(page: $page, perPage: 25) {
+  followers: Page(page: $page, perPage: 25) @include(if: $withFollowers) {
     pageInfo {
       hasNextPage
       total
@@ -410,9 +425,11 @@ query GetUserSocialData($userId: Int!, $page: Int = 1, $sort: [UserSort] = [ID_D
         large
       }
       isFollowing
+      isFollowRequested
+      privacy
     }
   }
-  mutuals: Page(page: $page, perPage: 25) {
+  mutuals: Page(page: $page, perPage: 25) @include(if: $withMutuals) {
     pageInfo {
       hasNextPage
       total
@@ -424,9 +441,11 @@ query GetUserSocialData($userId: Int!, $page: Int = 1, $sort: [UserSort] = [ID_D
         large
       }
       isFollowing
+      isFollowRequested
+      privacy
     }
   }
-  threads: Page(page: $page, perPage: 15) {
+  threads: Page(page: $page, perPage: 15) @include(if: $withThreads) {
     pageInfo {
       hasNextPage
       total
@@ -468,14 +487,14 @@ query GetUserSocialData($userId: Int!, $page: Int = 1, $sort: [UserSort] = [ID_D
       repliedAt
     }
   }
-  comments: Page(page: $page, perPage: 15) {
+  comments: Page(page: $page, perPage: 15) @include(if: $withComments) {
     pageInfo {
       hasNextPage
       total
     }
     threadComments(userId: $userId, sort: ID_DESC) {
       id
-      comment(asHtml: true)
+      comment(asHtml: true, htmlVersion: 2)
       likeCount
       createdAt
       isLiked
@@ -503,7 +522,7 @@ query GetUserReviews($userId: Int!, $page: Int = 1) {
     reviews(userId: $userId, sort: ID_DESC) {
       id
       summary
-      body(asHtml: true)
+      body(asHtml: true, htmlVersion: 2)
       rating
       ratingAmount
       userRating
@@ -514,6 +533,9 @@ query GetUserReviews($userId: Int!, $page: Int = 1) {
         id
         title {
           userPreferred
+          romaji
+          english
+          native
         }
         coverImage {
           medium
@@ -539,6 +561,8 @@ query GetUserFollowState($userId: Int!) {
     id
     isFollowing
     isFollower
+    isFollowRequested
+    privacy
   }
 }
 
@@ -546,6 +570,7 @@ mutation ToggleUserFollow($userId: Int!) {
   ToggleFollow(userId: $userId) {
     id
     isFollowing
+    isFollowRequested
   }
 }
 

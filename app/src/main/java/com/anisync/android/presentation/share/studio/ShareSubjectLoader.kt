@@ -15,6 +15,7 @@ import com.anisync.android.domain.CachePolicy
 import com.anisync.android.domain.CharacterDetails
 import com.anisync.android.domain.DetailsRepository
 import com.anisync.android.domain.RecapRepository
+import com.anisync.android.domain.TitleSet
 import com.anisync.android.domain.recap.RecapPeriod
 import com.anisync.android.data.account.AccountStore
 import com.anisync.android.presentation.recap.PREVIEW_STUDIO_ID
@@ -40,7 +41,6 @@ import com.anisync.android.type.MediaType
 import com.anisync.android.ui.theme.aniListProfileSeedColor
 import com.anisync.android.ui.theme.mediaArtworkSeedColor
 import com.anisync.android.util.AniListUrls
-import com.anisync.android.util.getName
 import com.anisync.android.util.getTitle
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
@@ -146,11 +146,10 @@ class ShareSubjectLoader @Inject constructor(
 
     private suspend fun character(id: Int, handle: String?): Result<ShareSubject.Character> {
         val details = detailsRepository.getCharacterDetails(id).getOrElse { return it }
-        val language = appSettings.titleLanguage.value
         return Result.Success(ShareSubject.Character(
             id = details.id,
-            name = details.getName(language),
-            nativeName = details.nativeName?.takeIf { it != details.getName(language) },
+            name = details.nameUserPreferred,
+            nativeName = details.nativeName?.takeIf { it != details.nameUserPreferred },
             imageUrl = details.imageUrl,
             favourites = details.favourites,
             birthday = details.dateOfBirth?.let(::birthday),
@@ -165,18 +164,18 @@ class ShareSubjectLoader @Inject constructor(
     private suspend fun staff(id: Int, handle: String?): Result<ShareSubject.Staff> {
         val details = detailsRepository.getStaffDetails(id).getOrElse { return it }
         val language = appSettings.titleLanguage.value
-        val voiced = details.voicedCharacters.take(ROLES).map { CardImage(it.getName(language), it.characterImageUrl) }
+        val voiced = details.voicedCharacters.take(ROLES).map { CardImage(it.characterNameUserPreferred, it.characterImageUrl) }
         val roles = voiced.ifEmpty {
             details.productionMedia
                 .sortedByDescending { it.popularity ?: 0 }
                 .distinctBy { it.mediaId }
                 .take(ROLES)
-                .map { CardImage(it.titleUserPreferred, it.cover?.preferred(CoverQuality.LARGE) ?: it.coverUrl) }
+                .map { CardImage(it.getTitle(language), it.cover?.preferred(CoverQuality.LARGE) ?: it.coverUrl) }
         }
         return Result.Success(ShareSubject.Staff(
             id = details.id,
-            name = details.getName(language),
-            nativeName = details.nativeName?.takeIf { it != details.getName(language) },
+            name = details.nameUserPreferred,
+            nativeName = details.nativeName?.takeIf { it != details.nameUserPreferred },
             imageUrl = details.imageUrl,
             occupation = details.primaryOccupations.firstOrNull(),
             favourites = details.favourites,
@@ -199,7 +198,9 @@ class ShareSubjectLoader @Inject constructor(
         }.getOrElse { return it } ?: return NOTHING
         return Result.Success(ShareSubject.Review(
             id = data.id,
-            mediaTitle = data.media?.title?.userPreferred.orEmpty(),
+            mediaTitle = data.media?.title
+                ?.let { TitleSet(it.romaji, it.english, it.native, it.userPreferred).getTitle(appSettings.titleLanguage.value) }
+                .orEmpty(),
             bannerUrl = data.media?.bannerImage,
             coverUrl = data.media?.coverImage?.large,
             aniListColor = mediaArtworkSeedColor(data.media?.coverImage?.color),

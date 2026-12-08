@@ -100,13 +100,16 @@ import com.anisync.android.presentation.components.richtext.RichTextInputSheet
 import com.anisync.android.presentation.forum.components.FoldedAncestorStrip
 import com.anisync.android.presentation.forum.components.PageJumperBottomSheet
 import com.anisync.android.presentation.forum.components.SkeletonLine
-import com.anisync.android.presentation.forum.components.ThreadBodyItem
+import com.anisync.android.presentation.forum.components.ThreadBodyHost
 import com.anisync.android.presentation.forum.components.ThreadCommentItem
 import com.anisync.android.presentation.forum.components.ThreadCommentsBar
 import com.anisync.android.presentation.forum.components.ThreadHeaderStats
 import com.anisync.android.presentation.forum.components.ThreadHeaderTop
+import com.anisync.android.presentation.forum.components.threadBodyItemCount
+import com.anisync.android.presentation.forum.components.threadBodyItems
 import com.anisync.android.presentation.navigation.TrailKind
 import com.anisync.android.presentation.navigation.TrailLabel
+import com.anisync.android.presentation.navigation.morphAnchor
 import com.anisync.android.presentation.util.adaptiveReadingWidth
 import com.anisync.android.presentation.util.bouncyClickable
 import kotlinx.coroutines.Dispatchers
@@ -279,7 +282,7 @@ fun ThreadDetailScreen(
         if (newSize == oldSize) return@LaunchedEffect
         kotlinx.coroutines.yield()
         val headerCount = computeHeaderItemCount(
-            hasParsedBody = uiState.parsedBody != null,
+            bodyItems = threadBodyItemCount(uiState.parsedBody),
             hasDrillDown = newSize > 0,
             hasPagePill = uiState.lastPage > 1 || uiState.totalComments > 0,
             hasLoadEarlier = uiState.hasEarlierComments,
@@ -311,7 +314,7 @@ fun ThreadDetailScreen(
         if (targetIndex >= 0) {
             lastScrolledAnchor = anchor
             val headerItems = computeHeaderItemCount(
-                hasParsedBody = uiState.parsedBody != null,
+                bodyItems = threadBodyItemCount(uiState.parsedBody),
                 hasDrillDown = drillDownStack.isNotEmpty(),
                 hasPagePill = uiState.lastPage > 1 || uiState.totalComments > 0,
                 hasLoadEarlier = uiState.hasEarlierComments,
@@ -325,7 +328,7 @@ fun ThreadDetailScreen(
     LaunchedEffect(uiState.pendingScrollToTop) {
         if (!uiState.pendingScrollToTop) return@LaunchedEffect
         val headerItems = computeHeaderItemCount(
-            hasParsedBody = uiState.parsedBody != null,
+            bodyItems = threadBodyItemCount(uiState.parsedBody),
             hasDrillDown = drillDownStack.isNotEmpty(),
             hasPagePill = uiState.lastPage > 1 || uiState.totalComments > 0,
             hasLoadEarlier = uiState.hasEarlierComments,
@@ -493,6 +496,7 @@ fun ThreadDetailScreen(
                     else -> {
                         val thread = uiState.thread ?: return@CompositionLocalProvider
 
+                        ThreadBodyHost(uiState.parsedBody) { richText ->
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
@@ -506,15 +510,12 @@ fun ThreadDetailScreen(
                                     thread = thread,
                                     onUserClick = onUserClick,
                                     onTitleHeight = { titleHeightPx = it },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().morphAnchor()
                                 )
                             }
 
-                            uiState.parsedBody?.let { body ->
-                                item(key = "thread_body") {
-                                    ThreadBodyItem(body = body, modifier = Modifier.fillMaxWidth())
-                                }
-                            }
+                            // The list already spaces its items, so the blocks need no gap of their own.
+                            threadBodyItems(richText, blockSpacing = 0.dp)
 
                             item(key = "thread_header_stats") {
                                 ThreadHeaderStats(
@@ -761,6 +762,7 @@ fun ThreadDetailScreen(
 
                             item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(112.dp)) }
                         }
+                        }
                     }
                 }
             }
@@ -965,13 +967,12 @@ private fun countCommentTree(comments: List<ForumComment>): Int =
     comments.sumOf { 1 + countCommentTree(it.childComments) }
 
 private fun computeHeaderItemCount(
-    hasParsedBody: Boolean,
+    bodyItems: Int,
     hasDrillDown: Boolean,
     hasPagePill: Boolean,
     hasLoadEarlier: Boolean,
 ): Int {
-    var n = 1
-    if (hasParsedBody) n++
+    var n = 1 + bodyItems
     n++
     n++
     if (hasPagePill) n++
@@ -1000,7 +1001,7 @@ private fun ThreadDetailSkeleton(
                 .threadReadingWidth(capContentWidth),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ThreadHeaderTop(thread = known, onUserClick = onUserClick, modifier = Modifier.fillMaxWidth())
+            ThreadHeaderTop(thread = known, onUserClick = onUserClick, modifier = Modifier.fillMaxWidth().morphAnchor())
             Column(modifier = Modifier.padding(horizontal = 20.dp)) { ThreadBodyAndRepliesSkeleton() }
         }
         return

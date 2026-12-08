@@ -13,7 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -24,21 +26,34 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isUnspecified
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.lerp
 import com.anisync.android.presentation.util.AppMotion
 import com.anisync.android.presentation.util.LocalAdaptiveInfo
 import com.anisync.android.presentation.util.settlingAt
@@ -92,14 +107,25 @@ class CoverMorph {
 
 /** How far one card and page pair is between the two, and the sizes that measures it. */
 internal class MorphTrack : CornerBlend {
+    /** A page that is mostly text, which the card's colour covers before it fades in, see [MorphAnchor]. */
+    var fit = false
+        set(value) {
+            field = value
+            openness = openness
+        }
+
     // Plain float read during draw by CornerBlend so per-frame bounds updates do not invalidate
     // graphicsLayer scopes outside the short handover band.
     var openness: Float = 0f
         set(value) {
             field = value
-            val nextAlpha = pageAlpha(value)
+            val nextAlpha = if (fit) fitPageAlpha(value) else pageAlpha(value)
             if (handoverAlpha.floatValue != nextAlpha) {
                 handoverAlpha.floatValue = nextAlpha
+            }
+            val nextCover = if (fit) fitCoverAlpha(value) else 0f
+            if (coverAlpha.floatValue != nextCover) {
+                coverAlpha.floatValue = nextCover
             }
         }
 
@@ -107,10 +133,25 @@ internal class MorphTrack : CornerBlend {
     // morph), leaving both page and card graphics layers clean for the remaining ~85% of frames.
     val handoverAlpha = mutableFloatStateOf(0f)
 
+    /** How far the card's colour fills a fitted page's container. */
+    val coverAlpha = mutableFloatStateOf(0f)
+
     var cardSize = IntSize.Zero
     var pageSize = IntSize.Zero
     var cardShape: Shape? = null
     var pageShape: Shape = RectangleShape
+    var cardColor = Color.Unspecified
+
+    /** Where the card and the page rest, which a fitted page reads as it moves between them. */
+    var cardRest: LayoutCoordinates? = null
+    var pageRest: LayoutCoordinates? = null
+
+    /** The card's resting corner in a fitted page's container, as of the page's last placement. */
+    var cardCorner = Offset.Unspecified
+
+    // Kept to spare a fitted page's cover two paths a frame.
+    val cardOutline = Path()
+    val besideCard = Path()
 
     /** The container's clip: the card's corners blended into the page's as the morph opens. */
     override fun roundRect(size: Size, layoutDirection: LayoutDirection, density: Density): RoundRect? {
@@ -140,9 +181,20 @@ private const val HandOverSpan = 0.16f
 
 private fun pageAlpha(openness: Float) = ((openness - HandOverStart) / HandOverSpan).coerceIn(0f, 1f)
 
+// A fitted page first covers the card with the card's own colour, then fades in over that colour,
+// so the card's lines and the page's never show at once. Material calls this a fade through.
+private const val FitCoverEnd = 0.08f
+private const val FitPageEnd = 0.24f
+
+private fun fitCoverAlpha(openness: Float) = (openness / FitCoverEnd).coerceIn(0f, 1f)
+
+private fun fitPageAlpha(openness: Float) =
+    ((openness - FitCoverEnd) / (FitPageEnd - FitCoverEnd)).coerceIn(0f, 1f)
+
 /**
  * The card side of the morph. [key] is null for a card whose source slides its page in instead, see
- * [Morphs].
+ * [Morphs]. [color] is the card's own, for a card opening a page that is mostly text, see
+ * [MorphAnchor].
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -150,29 +202,15 @@ fun SharedTransitionScope.coverMorphCard(
     key: String?,
     animatedVisibilityScope: AnimatedVisibilityScope,
     shape: Shape,
+    color: Color = Color.Unspecified,
 ): Modifier {
     if (key == null) return Modifier
     val morph = LocalCoverMorph.current
     val spec = AppMotion.rememberSlowSpatialSpec()
     val state = rememberMorphState(key, page = false)
-    val rest = remember { intArrayOf(0, 0) }
-    // Both sides clip to the same blended corners and update openness from the moving bounds, so a
-    // slow first frame cannot draw the card opaque after the container has already expanded.
-    val blend = remember(morph, key) {
-        morph?.let {
-            CornerBlend { size, direction, density ->
-                it.track(key)?.let { track ->
-                    if (rest[0] > 0 && rest[1] > 0) {
-                        track.cardSize = IntSize(rest[0], rest[1])
-                        track.cardShape = shape
-                    }
-                    track.follow(size)
-                    track.roundRect(size, direction, density)
-                }
-            }
-        }
-    }
+    val rest = remember { CardRest() }
     return Modifier
+        .then(if (color.isSpecified) remember(rest) { Modifier.onPlaced { rest.coordinates = it } } else Modifier)
         .sharedBounds(
             sharedContentState = state,
             animatedVisibilityScope = animatedVisibilityScope,
@@ -180,7 +218,10 @@ fun SharedTransitionScope.coverMorphCard(
             exit = ExitTransition.None,
             boundsTransform = { _, _ -> spec },
             resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-            clipInOverlayDuringTransition = rememberCoverClip(shape, blend),
+            // The card stays where it rests, in its list and under its page's bars and buttons. In
+            // the overlay above every page it crossed a pinned header or a floating button it sat
+            // under, and the container's clip cut into it as the page shrank back onto it.
+            renderInOverlayDuringTransition = false,
         )
         // Placed above skipToLookaheadSize so RemeasureToBounds constraints invoke this layout pass
         // on every frame before graphicsLayer runs during placement, keeping cardSize and
@@ -189,12 +230,14 @@ fun SharedTransitionScope.coverMorphCard(
             val placeable = measurable.measure(constraints)
             // The lookahead pass lays the card out where it rests, even while it is in a morph.
             if (isLookingAhead) {
-                rest[0] = placeable.width
-                rest[1] = placeable.height
+                rest.width = placeable.width
+                rest.height = placeable.height
             } else if (morph != null && state.isMatchFound) {
                 morph.track(key)?.let { track ->
-                    if (rest[0] > 0 && rest[1] > 0) track.cardSize = IntSize(rest[0], rest[1])
+                    if (rest.width > 0 && rest.height > 0) track.cardSize = IntSize(rest.width, rest.height)
                     track.cardShape = shape
+                    track.cardColor = color
+                    track.cardRest = rest.coordinates
                     track.follow(Size(placeable.width.toFloat(), placeable.height.toFloat()))
                 }
             }
@@ -208,17 +251,24 @@ fun SharedTransitionScope.coverMorphCard(
         }
 }
 
+/** Where a card rests, kept from the lookahead pass and its last placement. */
+private class CardRest {
+    var width = 0
+    var height = 0
+    var coordinates: LayoutCoordinates? = null
+}
+
 /**
  * The card side of a morph for a card that does not hold the navigation scopes itself: it reads the
  * ones of the page it sits on.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.morphCard(key: String?, shape: Shape): Modifier {
+fun Modifier.morphCard(key: String?, shape: Shape, color: Color = Color.Unspecified): Modifier {
     if (key == null) return this
     val shared = LocalNavSharedScope.current ?: return this
     val visibility = LocalNavAnimatedScope.current ?: return this
-    return this.then(with(shared) { coverMorphCard(key, visibility, shape) })
+    return this.then(with(shared) { coverMorphCard(key, visibility, shape, color) })
 }
 
 /**
@@ -235,11 +285,11 @@ fun canMorphHere(): Boolean =
 /** The page side of a morph, for a page root that reads the navigation scopes of its host. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.morphPage(key: String?, shape: Shape = RectangleShape): Modifier {
+fun Modifier.morphPage(key: String?, shape: Shape = RectangleShape, anchor: MorphAnchor? = null): Modifier {
     if (key == null) return this
     val shared = LocalNavSharedScope.current ?: return this
     val visibility = LocalNavAnimatedScope.current ?: return this
-    return this.then(with(shared) { coverMorphPage(key, visibility, shape) })
+    return this.then(with(shared) { coverMorphPage(key, visibility, shape, anchor) })
 }
 
 /**
@@ -261,6 +311,7 @@ fun Modifier.coverFlight(
 ): Modifier {
     if (header && !animatedVisibilityScope.rememberJoinsMove()) return this
     val end = rememberFlightEnd(key, shape)
+    val zIndex = rememberFlightZIndex(key, header)
     return with(sharedTransitionScope) {
         this@coverFlight
             .sharedBounds(
@@ -271,10 +322,31 @@ fun Modifier.coverFlight(
                 exit = ExitTransition.None,
                 boundsTransform = { _, _ -> spec },
                 renderInOverlayDuringTransition = renderInOverlayDuringTransition,
+                zIndexInOverlay = zIndex,
                 clipInOverlayDuringTransition = rememberCoverClip(shape, end?.blend),
             )
             .then(if (end != null) Modifier.restSize(end) else Modifier)
     }
+}
+
+/**
+ * Puts the end a flight is heading for above the one it leaves: the header on the way in, the card on
+ * the way back. The overlay otherwise draws the two in the order they joined, so a push turned around
+ * before it landed kept the header's copy over the card it returned to, and the card's badges and
+ * crop only appeared once the move had ended. Read through derivedStateOf, so only the flying pair
+ * recomposes when a move starts.
+ */
+@Composable
+private fun rememberFlightZIndex(key: Any, header: Boolean): Float {
+    val transitions = LocalAppTransitions.current ?: return 0f
+    val entryId = LocalNavEntryId.current ?: return 0f
+    val heading by remember(transitions, entryId, key, header) {
+        derivedStateOf {
+            val move = transitions.move
+            move != null && move.deeper == header && transitions.flies(entryId, key, header)
+        }
+    }
+    return if (heading) 1f else 0f
 }
 
 /** Records the size [end] rests at, which the lookahead pass lays out even while it flies. */
@@ -297,6 +369,10 @@ fun Modifier.coverFlight(key: String, shape: Shape): Modifier {
  * The page side of the morph, for a page's root. [key] is null for a page that slid in, see
  * [Morphs]. When the card is gone, scrolled away or moved to another list, the page slides out
  * instead of waiting under the card that is not there.
+ *
+ * A page with an [anchor] is mostly text and grows the way Material's container transform does: its
+ * first line starts on the card and its bar comes in from above as it opens, see [fittedPage].
+ * Any other page is revealed in place as the container grows over it.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -304,6 +380,7 @@ fun SharedTransitionScope.coverMorphPage(
     key: String?,
     animatedVisibilityScope: AnimatedVisibilityScope,
     shape: Shape,
+    anchor: MorphAnchor? = null,
 ): Modifier {
     if (key == null) return Modifier
     val morph = LocalCoverMorph.current ?: return Modifier
@@ -314,6 +391,10 @@ fun SharedTransitionScope.coverMorphPage(
     val state = rememberMorphState(key, page = true)
     val track = remember(key) { morph.trackFor(key) }
     track.pageShape = shape
+    val fit = anchor != null
+    if (track.fit != fit) track.fit = fit
+    // A card that does not say its colour is most likely one of the plain ones.
+    val cover = MaterialTheme.colorScheme.surfaceContainerLow
     DisposableEffect(morph, key) { onDispose { morph.release(key) } }
     val transitions = LocalAppTransitions.current
     val entryId = LocalNavEntryId.current
@@ -323,6 +404,8 @@ fun SharedTransitionScope.coverMorphPage(
         label = "morphFallback",
     ) { visibility -> if (visibility == EnterExitState.Visible) 0f else 1f }
     return Modifier
+        // Where the page rests, before the shared bounds move it.
+        .then(if (fit) remember(track) { Modifier.onPlaced { track.pageRest = it } } else Modifier)
         .sharedBounds(
             sharedContentState = state,
             animatedVisibilityScope = animatedVisibilityScope,
@@ -343,8 +426,15 @@ fun SharedTransitionScope.coverMorphPage(
             }
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
-        .skipToLookaheadSize { state.isMatchFound && isTransitionActive }
-        .skipToLookaheadPosition { state.isMatchFound && isTransitionActive }
+        .then(
+            if (anchor != null) {
+                fittedPage(state, track, anchor, cover)
+            } else {
+                Modifier
+                    .skipToLookaheadSize { state.isMatchFound && isTransitionActive }
+                    .skipToLookaheadPosition { state.isMatchFound && isTransitionActive }
+            }
+        )
         .graphicsLayer {
             val leaving = animatedVisibilityScope.transition.targetState != EnterExitState.Visible
             // A morphed page that opens another one stays put under it.
@@ -352,14 +442,15 @@ fun SharedTransitionScope.coverMorphPage(
             val pageAlpha = track.handoverAlpha.floatValue
             // The page content sits inside its own child Offscreen layer, so ModulateAlpha applies
             // the handover alpha directly to that single cached texture without allocating a second
-            // layer or letting child layers bleed through each other.
-            compositingStrategy = if (state.isMatchFound && animatedVisibilityScope.transition.isRunning) {
+            // layer or letting child layers bleed through each other. A fitted page fades one
+            // layer further out, over the card's colour.
+            compositingStrategy = if (!fit && state.isMatchFound && animatedVisibilityScope.transition.isRunning) {
                 CompositingStrategy.ModulateAlpha
             } else {
                 CompositingStrategy.Auto
             }
             when {
-                state.isMatchFound -> alpha = pageAlpha
+                state.isMatchFound -> if (!fit) alpha = pageAlpha
                 !morphing -> Unit
                 // Out of the morph on the way back: its exit was the morph, so it leaves at once.
                 transitions.landed && leaving -> alpha = 0f
@@ -367,6 +458,86 @@ fun SharedTransitionScope.coverMorphPage(
             }
         }
 }
+
+/**
+ * A page that is mostly text, growing out of its card the way Material's container transform does.
+ *
+ * The page is laid out once at its full size and drawn scaled, so the column its text reads in starts
+ * as wide as the card, its first line on the card's top edge, and its bar above that comes in as the
+ * container grows. Where the page's line sits moves from the card's corner to its own place in the
+ * page as the morph opens, so it lands exactly even when the container overshoots a little.
+ *
+ * The card's colour fills the container first and the page fades in over it, so a card that sets its
+ * lines out differently from the page, a thread card with its author above the title, never shows
+ * through the page as it arrives.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+private fun SharedTransitionScope.fittedPage(
+    state: SharedTransitionScope.SharedContentState,
+    track: MorphTrack,
+    anchor: MorphAnchor,
+    cover: Color,
+): Modifier = Modifier
+    .drawBehind {
+        if (!state.isMatchFound || !isTransitionActive) return@drawBehind
+        val color = track.cardColor.takeOrElse { cover }
+        val alpha = track.coverAlpha.floatValue
+        if (alpha > 0f) drawRect(color, alpha = alpha)
+        val corner = track.cardCorner
+        val shape = track.cardShape
+        if (alpha >= 1f || corner.isUnspecified || shape == null || track.cardSize == IntSize.Zero) return@drawBehind
+        // Only the cover over the card fades. Beside it the container stays solid and shrinks onto the
+        // card, so what sits next to the card is never seen dimmed through it.
+        val card = track.cardOutline.apply {
+            reset()
+            addOutline(shape.createOutline(track.cardSize.toSize(), layoutDirection, this@drawBehind))
+        }
+        val beside = track.besideCard.apply {
+            reset()
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(Offset.Zero, size))
+            addPath(card, corner)
+        }
+        drawPath(beside, color)
+    }
+    .layout { measurable, constraints ->
+        val full = track.pageSize
+        if (isLookingAhead || full == IntSize.Zero || !state.isMatchFound || !isTransitionActive) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+        val placeable = measurable.measure(Constraints.fixed(full.width, full.height))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            anchor.resolve(full.width.toFloat())
+            val open = track.openness
+            val from = if (track.cardSize.width > 0 && anchor.width > 0f) track.cardSize.width / anchor.width else 1f
+            val scale = lerp(from, 1f, open)
+            val container = coordinates?.takeIf { it.isAttached }?.positionInRoot()
+            val page = track.pageRest?.takeIf { it.isAttached }?.positionInRoot()
+            val card = track.cardRest?.takeIf { it.isAttached }?.positionInRoot()
+            track.cardCorner = if (container != null && card != null) card - container else Offset.Unspecified
+            val dx: Float
+            val dy: Float
+            if (container != null && page != null && card != null) {
+                dx = lerp(card.x, page.x + anchor.left, open) - anchor.left * scale - container.x
+                dy = lerp(card.y, page.y + anchor.top, open) - anchor.top * scale - container.y
+            } else {
+                // Not placed yet: the line starts on the container's corner.
+                dx = -(1f - open) * from * anchor.left
+                dy = -(1f - open) * from * anchor.top
+            }
+            placeable.placeWithLayer(0, 0) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
+                translationX = dx
+                translationY = dy
+                alpha = track.handoverAlpha.floatValue
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+        }
+    }
+    .onPlaced { anchor.page = it }
 
 /**
  * Keys name a kind of page, not one page, so a page on screen shares its key with the card for the
@@ -430,21 +601,34 @@ private class TrackingClip(
  * Whether a shared element composing now may join the move in progress. One that only turns up
  * once its page is already moving, like a cover that arrives with the network, would fly in late and
  * on its own, so it sits out that move and joins from the next one, the way back included.
+ *
+ * One composed on the move's first frame joins on its second. That is the frame Compose restarts the
+ * bounds animation of every shared element composed before the move turned active, as the page and
+ * the card it grows from always are. Joining a frame earlier put the cover a whole frame ahead of the
+ * page, most of the way to the header after a slow first frame.
  */
 @Composable
 fun AnimatedVisibilityScope.rememberJoinsMove(): Boolean {
     val transition = transition
-    var joins by remember {
-        mutableStateOf(Snapshot.withoutReadObservation { !(transition.isRunning && transition.playTimeNanos > 0) })
+    val (atRest, late) = remember {
+        Snapshot.withoutReadObservation {
+            (transition.currentState == transition.targetState) to (transition.isRunning && transition.playTimeNanos > 0)
+        }
     }
-    if (!joins) {
+    var joined by remember { mutableStateOf(atRest) }
+    if (joined) return true
+    if (late) {
         LaunchedEffect(transition) {
             val target = transition.targetState
             snapshotFlow { !transition.isRunning || transition.targetState != target }.first { it }
-            joins = true
+            joined = true
         }
+        return false
     }
-    return joins
+    // Read in composition, so the header joins within the frame the move first advances.
+    val advanced = transition.playTimeNanos > 0 || transition.currentState == transition.targetState
+    if (advanced) SideEffect { joined = true }
+    return advanced
 }
 
 /**

@@ -264,12 +264,8 @@ fun AniSyncNavHost(
                 )
             }
 
-            tab<Discover>(
-                transitions = transitions,
-                deepLinks = listOf(
-                    navDeepLink { uriPattern = "anisync://discover" }
-                )
-            ) {
+            // anisync://discover never reaches the graph. MainActivity takes it as a tab link.
+            tab<Discover>(transitions) {
                 DiscoverListDetail(
                     navController = navController,
                     // The section prefix rides through as MediaDetails.sourceScreen so the
@@ -402,7 +398,11 @@ fun AniSyncNavHost(
                         onActivityClick = navigateToProfileActivity,
                         onLastReplyClick = navigateToProfileActivityReply,
                         onLogoutClick = { }, // Not used for other users
-                        onNavigateToSettings = { }, // Not used for other users
+                        // Your own name opens your own profile here, its settings and inbox included.
+                        onNavigateToSettings = navigateToSettings,
+                        onManageAccounts = { navController.navigate(SettingsAniList) },
+                        onNavigateToNotifications = { navController.navigate(Notifications) },
+                        onOpenRecap = { navController.navigate(RecapStory(it)) },
                         isOwnProfile = false,
                         onBackClick = popBack,
                         onShareCard = { navController.navigate(it) },

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Full Staff Roles** - A staff role too long for its card opens in full with a tap.
 - **Data Usage** - Settings has a Data usage page. Refresh data chooses how eagerly screens refresh: Automatic refreshes what has gone out of date, Data saver keeps what you see for longer, and Manual refreshes only when you pull down on a screen. Android's own Data Saver makes Automatic act like Data saver. Check for notifications sets how often AniSync asks AniList for new ones, every 15 minutes, 30 minutes, hour or 3 hours, or never. After 3 days without opening the app it checks hourly, after 14 every 3 hours, and after 30 it stops until you open it again. Update widgets in the background keeps the airing schedule and the trending list behind your widgets current, and only while a widget that shows them is on a home screen. User previews in links is off until you turn it on. It looks up the avatar and name of each user a link points to, which costs a request per user, and without it a user's link card shows the name as written in the link. A card counts the requests of the last minute against AniList's limit, with the day's counts and blocks, and Copy usage report puts 14 days of request counts and these settings on the clipboard for a bug report. Nothing is sent anywhere.
 - **Updated Line** - The Library and a profile now say when they last loaded, such as Updated 12 minutes ago, once what they show is older than the app would normally keep it, and at any age in Manual.
+- **Private Account Posts** - Posting a status from a private account now asks first, since nobody else will see it, as AniList's website does.
 
 ### Changed
 
@@ -50,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Progress Taps** - Tapping + and - on a title's progress sends one save once you pause, and saving a status, a score or a delete on a title's page no longer reloads the page behind it.
 - **Link Previews** - A thread page with links to several titles, characters or staff now looks them all up in one request instead of one for each comment, so a card can appear a tenth of a second later.
 - **Replies And Edits** - Sending a reply, editing one, or editing a status on its own screen no longer reads the whole activity again each time, and the editor opens on the text the page already holds.
+- **Notification Filters** - The inbox filters follow AniList's grouping: All, Airing, Activity, Forum, Follows, Media and Submissions. Choosing Activity opens Messages, Mentions, Replies and Likes in a row below it, and Forum opens Mentions, Replies and Likes. Tapping a chosen one again goes back to the whole section.
+- **Image Colour** - Covers, banners and avatars are no longer reduced to fewer colours, so gradients in them no longer band, and they take less memory than before.
 
 ### Fixed
 
@@ -94,6 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Next Episode Countdown** - A title kept in the app after its next episode aired could show a countdown stuck at 00:00. The countdown is now left out once the episode has aired.
 - **Feed Paging** - When the next page of the Feed could not load, the Feed went on asking for it again and again. It now waits until you scroll.
 - **Notification Checks** - With the system's permission for notifications taken away, AniSync went on checking AniList for them in the background. It now stops, and so does a check that started just as you switched notifications off. Opening the app with notifications allowed starts them again. Data usage no longer names the chosen cadence meanwhile, Check for notifications reads Off under the same warning the Notifications page shows.
+- **Your Own Profile From A Link** - A link to your own profile, or a tap on your own name, opened it as if it were someone else's, with Follow, Message and a comparison. It opens as your own now, with a way back.
+- **Signed Out For No Reason** - A short refusal from AniList could sign out every account on the device at once. The app now asks again for a minute before it treats an account as signed out, and signs nothing out while AniList refuses every account.
+- **Videos In Posts** - Coming back to a post with a video showed a placeholder for a moment before the video. Its picture is there at once now.
 
 ## [3.4.0] - 2026-11-11
 

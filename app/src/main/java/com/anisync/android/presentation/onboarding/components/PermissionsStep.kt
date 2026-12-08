@@ -1,23 +1,27 @@
 package com.anisync.android.presentation.onboarding.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Autorenew
@@ -43,198 +47,96 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anisync.android.R
 import com.anisync.android.presentation.onboarding.PermissionStates
+import com.anisync.android.presentation.util.AppMotion
 
 /** The four system toggles the set-up step offers, in the order they are listed. */
 enum class PermissionRow { Notifications, Battery, Links, Hibernation }
 
 /**
- * Step 1 of 2: the background-work asks. Every row states what breaks without it, because none of
- * these are grantable in-app — each one hands the user off to a system screen and reads the answer
- * back on resume.
+ * The last numbered step: the background-work asks. Every row states what breaks without it,
+ * because none of these can be granted in-app. Each one hands the user off to a system screen and
+ * reads the answer back on resume.
  */
 @Composable
 fun PermissionsStep(
     permissions: PermissionStates,
     onRequest: (PermissionRow) -> Unit,
-    onSkip: () -> Unit,
     onContinue: () -> Unit,
-    modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
-    val wide = isWideOnboarding()
-    val margin = onboardingMargin()
-
-    Column(modifier = modifier.fillMaxSize()) {
-        OnboardingStepHeader(
-            step = 1,
-            total = 2,
-            onSkip = onSkip,
-            onBack = onBack,
-            modifier = if (wide) {
-                Modifier
-                    .padding(horizontal = OnboardingWidePadding)
-                    .padding(top = 12.dp)
-            } else {
-                Modifier
-                    .onboardingColumn(StepMaxWidth)
-                    .padding(horizontal = margin)
-                    .padding(top = 12.dp)
-            }
-        )
-
-        if (wide) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = OnboardingWidePadding)
-                    .padding(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(OnboardingPaneGap)
-            ) {
-                OnboardingCentredScroll(
-                    modifier = Modifier
-                        .weight(OnboardingContextPaneWeight)
-                        .fillMaxHeight()
-                ) {
-                    OnboardingHeadline(stringResource(R.string.onboarding_permissions_headline))
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OnboardingBody(stringResource(R.string.onboarding_permissions_body))
-                    Spacer(modifier = Modifier.height(22.dp))
-                    GrantedCounter(granted = permissions.grantedCount, total = permissions.total)
-                    Spacer(modifier = Modifier.height(28.dp))
-                    OnboardingNote(text = stringResource(R.string.onboarding_permissions_note))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    OnboardingPrimaryButton(
-                        text = stringResource(R.string.onboarding_continue),
-                        onClick = onContinue
-                    )
-                }
-
-                OnboardingCentredScroll(
-                    modifier = Modifier
-                        .weight(OnboardingContentPaneWeight)
-                        .fillMaxHeight()
-                ) {
-                    PermissionCards(permissions = permissions, onRequest = onRequest)
-                }
-            }
-            return@Column
+    OnboardingStepScaffold(
+        headline = stringResource(R.string.onboarding_permissions_headline),
+        body = stringResource(R.string.onboarding_permissions_body),
+        note = stringResource(R.string.onboarding_permissions_note),
+        onContinue = onContinue,
+        modifier = modifier,
+        summary = { summaryModifier ->
+            GrantedCounter(
+                granted = permissions.grantedCount,
+                total = permissions.total,
+                modifier = summaryModifier
+            )
         }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .onboardingColumn(StepMaxWidth)
-                .padding(horizontal = margin)
-        ) {
-            Spacer(modifier = Modifier.height(20.dp))
-
-            OnboardingHeadline(stringResource(R.string.onboarding_permissions_headline))
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OnboardingBody(stringResource(R.string.onboarding_permissions_body))
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            GrantedCounter(granted = permissions.grantedCount, total = permissions.total)
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            PermissionCards(permissions = permissions, onRequest = onRequest)
-
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-
-        OnboardingNote(
-            text = stringResource(R.string.onboarding_permissions_note),
-            modifier = Modifier
-                .onboardingColumn(StepMaxWidth)
-                .padding(horizontal = margin)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        OnboardingPrimaryButton(
-            text = stringResource(R.string.onboarding_continue),
-            onClick = onContinue,
-            modifier = Modifier
-                .onboardingColumn()
-                .padding(horizontal = margin)
-                .padding(bottom = 24.dp)
+    ) { edge, firstIndex ->
+        PermissionCards(
+            permissions = permissions,
+            onRequest = onRequest,
+            firstIndex = firstIndex,
+            modifier = Modifier.padding(horizontal = edge)
         )
     }
 }
 
-/** Widest the set-up step runs: enough for two cards side by side without cramping them. */
-private val StepMaxWidth = 840.dp
-
-/** The four rows, stacked. Both layouts give them a column narrow enough to read as cards. */
+/** The four rows, stacked, cascading in from [firstIndex]. */
 @Composable
 private fun PermissionCards(
     permissions: PermissionStates,
-    onRequest: (PermissionRow) -> Unit
+    onRequest: (PermissionRow) -> Unit,
+    firstIndex: Int,
+    modifier: Modifier = Modifier
 ) {
-    PermissionCardStack(
-        cards = listOf(
-            { cardModifier ->
-                PermissionCard(
-                    icon = Icons.Outlined.NotificationsActive,
-                    tint = OnboardingAccents.Red,
-                    title = stringResource(R.string.onboarding_perm_alerts_title),
-                    body = stringResource(R.string.onboarding_perm_alerts_body),
-                    granted = permissions.notifications,
-                    actionLabel = stringResource(R.string.onboarding_perm_action_allow),
-                    onClick = { onRequest(PermissionRow.Notifications) },
-                    modifier = cardModifier
-                )
-            },
-            { cardModifier ->
-                PermissionCard(
-                    icon = Icons.Outlined.Autorenew,
-                    tint = OnboardingAccents.Amber,
-                    title = stringResource(R.string.onboarding_perm_battery_title),
-                    body = stringResource(R.string.onboarding_perm_battery_body),
-                    granted = permissions.batteryExempt,
-                    actionLabel = stringResource(R.string.onboarding_perm_action_allow),
-                    onClick = { onRequest(PermissionRow.Battery) },
-                    modifier = cardModifier
-                )
-            },
-            { cardModifier ->
-                PermissionCard(
-                    icon = Icons.Outlined.Link,
-                    tint = OnboardingAccents.Green,
-                    title = stringResource(R.string.onboarding_perm_links_title),
-                    body = stringResource(R.string.onboarding_perm_links_body),
-                    granted = permissions.linksVerified,
-                    actionLabel = stringResource(R.string.onboarding_perm_action_open),
-                    onClick = { onRequest(PermissionRow.Links) },
-                    modifier = cardModifier
-                )
-            },
-            { cardModifier ->
-                PermissionCard(
-                    icon = Icons.Outlined.Bedtime,
-                    tint = OnboardingAccents.Blue,
-                    title = stringResource(R.string.onboarding_perm_hibernation_title),
-                    body = stringResource(R.string.onboarding_perm_hibernation_body),
-                    badge = stringResource(R.string.onboarding_perm_badge_android12),
-                    granted = permissions.hibernationExempt,
-                    actionLabel = stringResource(R.string.onboarding_perm_action_turn_off),
-                    onClick = { onRequest(PermissionRow.Hibernation) },
-                    modifier = cardModifier
-                )
-            }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PermissionCard(
+            icon = Icons.Outlined.NotificationsActive,
+            tint = OnboardingAccents.Red,
+            title = stringResource(R.string.onboarding_perm_alerts_title),
+            body = stringResource(R.string.onboarding_perm_alerts_body),
+            granted = permissions.notifications,
+            actionLabel = stringResource(R.string.onboarding_perm_action_allow),
+            onClick = { onRequest(PermissionRow.Notifications) },
+            modifier = Modifier.onboardingCascade(firstIndex)
         )
-    )
-}
-
-/** Stacks the cards with the flow's row spacing. */
-@Composable
-private fun PermissionCardStack(cards: List<@Composable (Modifier) -> Unit>) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        cards.forEach { card -> card(Modifier) }
+        PermissionCard(
+            icon = Icons.Outlined.Autorenew,
+            tint = OnboardingAccents.Amber,
+            title = stringResource(R.string.onboarding_perm_battery_title),
+            body = stringResource(R.string.onboarding_perm_battery_body),
+            granted = permissions.batteryExempt,
+            actionLabel = stringResource(R.string.onboarding_perm_action_allow),
+            onClick = { onRequest(PermissionRow.Battery) },
+            modifier = Modifier.onboardingCascade(firstIndex + 1)
+        )
+        PermissionCard(
+            icon = Icons.Outlined.Link,
+            tint = OnboardingAccents.Green,
+            title = stringResource(R.string.onboarding_perm_links_title),
+            body = stringResource(R.string.onboarding_perm_links_body),
+            granted = permissions.linksVerified,
+            actionLabel = stringResource(R.string.onboarding_perm_action_open),
+            onClick = { onRequest(PermissionRow.Links) },
+            modifier = Modifier.onboardingCascade(firstIndex + 2)
+        )
+        PermissionCard(
+            icon = Icons.Outlined.Bedtime,
+            tint = OnboardingAccents.Blue,
+            title = stringResource(R.string.onboarding_perm_hibernation_title),
+            body = stringResource(R.string.onboarding_perm_hibernation_body),
+            badge = stringResource(R.string.onboarding_perm_badge_android12),
+            granted = permissions.hibernationExempt,
+            actionLabel = stringResource(R.string.onboarding_perm_action_turn_off),
+            onClick = { onRequest(PermissionRow.Hibernation) },
+            modifier = Modifier.onboardingCascade(firstIndex + 3)
+        )
     }
 }
 
@@ -284,6 +186,10 @@ private fun PermissionCard(
     modifier: Modifier = Modifier,
     badge: String? = null
 ) {
+    val spatial = AppMotion.rememberFloatSpatialSpec()
+    val size = AppMotion.rememberSizeSpatialSpec()
+    val effects = AppMotion.rememberEffectsSpec()
+    val fastEffects = AppMotion.rememberFastEffectsSpec()
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(16.dp),
@@ -330,49 +236,60 @@ private fun PermissionCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            if (granted) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(OnboardingAccents.Green),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.onboarding_state_on),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Button(
-                    onClick = onClick,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 16.dp,
-                        vertical = 8.dp
-                    )
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            // Every grant happens on a system screen, so the swap plays as the user comes back to it.
+            AnimatedContent(
+                targetState = granted,
+                transitionSpec = {
+                    (fadeIn(effects) + scaleIn(spatial, initialScale = 0.6f))
+                        .togetherWith(fadeOut(fastEffects) + scaleOut(spatial, targetScale = 0.6f))
+                        .using(SizeTransform(clip = false) { _, _ -> size })
+                },
+                contentAlignment = Alignment.CenterEnd,
+                label = "PermissionAction"
+            ) { isGranted ->
+                if (isGranted) GrantedMark() else PermissionAction(label = actionLabel, onClick = onClick)
             }
         }
+    }
+}
+
+@Composable
+private fun GrantedMark() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(OnboardingAccents.Green),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.onboarding_state_on),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun PermissionAction(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     }
 }

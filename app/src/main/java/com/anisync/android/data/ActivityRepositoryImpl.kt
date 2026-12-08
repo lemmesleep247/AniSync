@@ -5,6 +5,7 @@ import com.anisync.android.DeleteActivityReplyMutation
 import com.anisync.android.GetActivityLikesQuery
 import com.anisync.android.GetActivityQuery
 import com.anisync.android.GetActivityReplyLikesQuery
+import com.anisync.android.GetViewerPrivacyQuery
 import com.anisync.android.GetViewerQuery
 import com.anisync.android.SaveActivityReplyMutation
 import com.anisync.android.SaveTextActivityMutation
@@ -13,6 +14,7 @@ import com.anisync.android.ToggleActivityReplyLikeMutation
 import com.anisync.android.ToggleActivitySubscriptionMutation
 import com.anisync.android.data.account.AccountStore
 import com.anisync.android.data.mapper.toDomain
+import com.anisync.android.data.network.withRequestSource
 import com.anisync.android.data.util.ApiError
 import com.anisync.android.data.util.safeApiCall
 import com.anisync.android.domain.ActivityDetail
@@ -24,6 +26,7 @@ import com.anisync.android.domain.TitleSet
 import com.anisync.android.domain.UserActivity
 import com.anisync.android.domain.UserSummary
 import com.anisync.android.domain.listActivityBody
+import com.anisync.android.type.UserPrivacy
 import com.anisync.android.util.getTitle
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
@@ -31,11 +34,13 @@ import com.apollographql.cache.normalized.FetchPolicy
 import com.apollographql.cache.normalized.doNotStore
 import com.apollographql.cache.normalized.fetchPolicy
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 
 class ActivityRepositoryImpl @Inject constructor(
     private val apolloClient: ApolloClient,
     private val appSettings: AppSettings,
-    private val accountStore: AccountStore
+    private val accountStore: AccountStore,
+    private val viewerSnapshot: ViewerSnapshot
 ) : ActivityRepository {
 
     @Volatile private var cachedViewerId: Int? = null
@@ -169,6 +174,22 @@ class ActivityRepositoryImpl @Inject constructor(
         }
         response.data?.SaveTextActivity?.activityFields?.toDomain()
             ?: throw Exception("Status was not posted")
+    }
+
+    override suspend fun viewerIsPrivate(): Boolean {
+        viewerSnapshot.recent()?.viewer?.privacy?.let { return it == UserPrivacy.PRIVATE }
+        return try {
+            withRequestSource("status.privacy") {
+                apolloClient.query(GetViewerPrivacyQuery())
+                    .fetchPolicy(FetchPolicy.CacheFirst)
+                    .execute()
+                    .data?.Viewer?.privacy == UserPrivacy.PRIVATE
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override suspend fun saveMessageActivity(

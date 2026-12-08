@@ -84,7 +84,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.crossfade
@@ -112,7 +115,8 @@ fun AsyncRichTextRenderer(
     color: Color = MaterialTheme.colorScheme.onSurface,
     linkColor: Color = MaterialTheme.colorScheme.primary,
     codeBackground: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    spoilerColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    spoilerColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    visibleHeight: Dp = Dp.Unspecified
 ) {
     // Seeded from the parse cache, so a body re-entering composition (its card recycled back into
     // view) renders at full height immediately instead of re-parsing through the estimate→content
@@ -136,7 +140,8 @@ fun AsyncRichTextRenderer(
                 color = color,
                 linkColor = linkColor,
                 codeBackground = codeBackground,
-                spoilerColor = spoilerColor
+                spoilerColor = spoilerColor,
+                visibleHeight = visibleHeight
             )
         }
     }
@@ -277,16 +282,13 @@ fun RichTextHost(
  */
 fun LazyListScope.richTextItems(
     scope: RichTextRenderScope,
-    itemModifier: Modifier = Modifier
+    itemModifier: Modifier = Modifier,
+    blockSpacing: Dp = 8.dp
 ) {
     val blocks = scope.parsed.blocks
     // A float image wraps everything that follows it, so those blocks are one layout and cannot be
     // split across items. Bodies built around a float are short by nature.
-    val hasFloat = blocks.indexOfFirst {
-        it is RichTextBlock.Image && it.floatSide != RichTextFloat.None
-    } in 0 until blocks.lastIndex
-
-    if (hasFloat) {
+    if (blocks.floatStart() >= 0) {
         item(key = "richtext-float") {
             SelectionContainer(modifier = itemModifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -303,7 +305,7 @@ fun LazyListScope.richTextItems(
 
     items(count = blocks.size, key = { "richtext-$it" }) { index ->
         SelectionContainer(
-            modifier = itemModifier.padding(top = if (index == 0) 0.dp else 8.dp)
+            modifier = itemModifier.padding(top = if (index == 0) 0.dp else blockSpacing)
         ) {
             Column {
                 RenderSingleBlock(
@@ -316,6 +318,15 @@ fun LazyListScope.richTextItems(
     }
 }
 
+/** How many items [richTextItems] emits for [parsed], for a screen that scrolls to an item after it. */
+fun richTextItemCount(parsed: ParsedRichText): Int =
+    if (parsed.blocks.floatStart() >= 0) 1 else parsed.blocks.size
+
+/** Where a float image starts wrapping the blocks after it, or -1 when none does. */
+private fun List<RichTextBlock>.floatStart(): Int =
+    indexOfFirst { it is RichTextBlock.Image && it.floatSide != RichTextFloat.None }
+        .takeIf { it in 0 until lastIndex } ?: -1
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RichTextRenderer(
@@ -325,23 +336,76 @@ fun RichTextRenderer(
     color: Color = MaterialTheme.colorScheme.onSurface,
     linkColor: Color = MaterialTheme.colorScheme.primary,
     codeBackground: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    spoilerColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    spoilerColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    visibleHeight: Dp = Dp.Unspecified
 ) {
     RichTextHost(parsedData, style, color, linkColor, codeBackground, spoilerColor) { scope ->
         SelectionContainer(modifier = modifier) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (visibleHeight.isSpecified) {
+                BlocksUpTo(scope, visibleHeight)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RenderBlocks(
+                        blocks = scope.parsed.blocks,
+                        style = scope.style,
+                        color = scope.color,
+                        linkColor = scope.linkColor,
+                        codeBackground = scope.codeBackground,
+                        spoilerColor = scope.spoilerColor,
+                        previews = scope.previews,
+                        onImageClick = scope.onImageClick,
+                        onLinkClick = scope.onLinkClick,
+                        linkListener = scope.linkListener
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The blocks as the column above lays them out, composed one at a time until one ends below
+ * [visibleHeight]. A collapsed post in a list composed every block it hid, link cards and images
+ * included, and its page paid for all of them again whenever it came back into view. Whenever a
+ * block is left out the body measures taller than [visibleHeight], so the caller still knows to
+ * offer Read more.
+ */
+@Composable
+private fun BlocksUpTo(scope: RichTextRenderScope, visibleHeight: Dp) {
+    val blocks = scope.parsed.blocks
+    // A float image wraps every block after it, so from there on the blocks are one layout.
+    val floatIndex = blocks.floatStart()
+    val slots = if (floatIndex >= 0) floatIndex + 1 else blocks.size
+
+    SubcomposeLayout { constraints ->
+        val limit = visibleHeight.roundToPx()
+        val gap = 8.dp.roundToPx()
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeables = ArrayList<Placeable>()
+        var height = 0
+        var slot = 0
+        while (slot < slots && (slot == 0 || height <= limit)) {
+            val end = if (slot == floatIndex) blocks.size else slot + 1
+            subcompose(slot) {
                 RenderBlocks(
-                    blocks = scope.parsed.blocks,
-                    style = scope.style,
-                    color = scope.color,
-                    linkColor = scope.linkColor,
-                    codeBackground = scope.codeBackground,
-                    spoilerColor = scope.spoilerColor,
-                    previews = scope.previews,
-                    onImageClick = scope.onImageClick,
-                    onLinkClick = scope.onLinkClick,
-                    linkListener = scope.linkListener
+                    blocks.subList(slot, end), scope.style, scope.color, scope.linkColor,
+                    scope.codeBackground, scope.spoilerColor, scope.previews, scope.onImageClick,
+                    scope.onLinkClick, scope.linkListener
                 )
+            }.forEach { measurable ->
+                val placeable = measurable.measure(childConstraints)
+                if (placeables.isNotEmpty()) height += gap
+                placeables += placeable
+                height += placeable.height
+            }
+            slot++
+        }
+        val width = constraints.constrainWidth(placeables.maxOfOrNull { it.width } ?: 0)
+        layout(width, constraints.constrainHeight(height)) {
+            var y = 0
+            placeables.forEach { placeable ->
+                placeable.placeRelative(0, y)
+                y += placeable.height + gap
             }
         }
     }
@@ -365,10 +429,8 @@ private fun RenderBlocks(
     // Render the blocks before the float normally, then hand the float image + the remaining blocks
     // to RichFloatLayout: it places the wrap content beside the image and lets later content reflow
     // to full width once it clears the image's bottom.
-    val floatIndex = blocks.indexOfFirst {
-        it is RichTextBlock.Image && it.floatSide != RichTextFloat.None
-    }
-    if (floatIndex in 0 until blocks.lastIndex) {
+    val floatIndex = blocks.floatStart()
+    if (floatIndex >= 0) {
         for (i in 0 until floatIndex) {
             RenderSingleBlock(
                 blocks[i], style, color, linkColor, codeBackground, spoilerColor,
@@ -823,8 +885,17 @@ private fun RenderSingleBlock(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable { onLinkClick("https://www.youtube.com/watch?v=$videoId") }
                     ) {
+                        // Under the thumbnail, as with any other image, so one already in memory
+                        // covers it at once when the page comes back.
+                        if (thumbLoading) {
+                            ImageLoadingSkeleton(
+                                modifier = Modifier.matchParentSize(),
+                                aspectRatio = null
+                            )
+                        }
                         AsyncImage(
                             model = thumbRequest,
                             contentDescription = stringResource(R.string.cd_youtube_thumbnail),
@@ -834,14 +905,7 @@ private fun RenderSingleBlock(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 9f)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         )
-                        if (thumbLoading) {
-                            ImageLoadingSkeleton(
-                                modifier = Modifier.matchParentSize(),
-                                aspectRatio = null
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -862,6 +926,7 @@ private fun RenderSingleBlock(
                 is RichTextBlock.Video -> {
                     VideoPlayer(
                         url = block.url,
+                        reuseRecent = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

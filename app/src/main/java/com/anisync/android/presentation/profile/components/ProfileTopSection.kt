@@ -144,6 +144,12 @@ fun ProfileTopSection(
                                 key = aboutMorphKey,
                                 animatedVisibilityScope = aboutAnimatedVisibilityScope,
                                 shape = RoundedCornerShape(20.dp),
+                                // The bio's bubble, or the About bar alone when there is no bio.
+                                color = if (profile.about.isNullOrBlank()) {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
                             )
                         }
                     }
@@ -208,7 +214,7 @@ internal fun ProfileBackdrop(
         ) {
             Box(modifier = Modifier.statusBarsPadding()) {
                 if (isOwnProfile) {
-                    ProfileOwnTopBar(onSettingsClick = onSettingsClick)
+                    ProfileOwnTopBar(onSettingsClick = onSettingsClick, onBackClick = onBackClick)
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -229,7 +235,8 @@ internal fun ProfileBackdrop(
         }
     } else {
         ProfileBannerSurface(
-            profile = profile,
+            bannerUrl = profile.bannerUrl,
+            name = profile.name,
             height = height,
             onBackClick = onBackClick,
             // Settings on your own banner sits where the docked bar has it.

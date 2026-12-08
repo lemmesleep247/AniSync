@@ -1,5 +1,7 @@
 package com.anisync.android.presentation.onboarding.components
 
+import android.graphics.RectF
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,46 +17,59 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.toPath
 import com.anisync.android.R
+import com.anisync.android.presentation.util.AppMotion
+import com.anisync.android.presentation.util.LocalAdaptiveInfo
+import com.anisync.android.presentation.util.rememberAnimationsEnabled
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** The closing screen is a single centred statement; it gains nothing from a tablet's width. */
+/** The closing screen is one centred statement and gains nothing from a tablet's width. */
 private val DoneMaxWidth = 560.dp
 
 /**
- * The closing screen: what the flow actually achieved, then the one thing worth doing next. The
- * widget nudge renders the same rows the widget picker shows, so what the user taps to add looks
- * like what they saw a moment ago in the picker.
+ * The closing screen: one line on where things stand, then the one thing worth doing next. The
+ * widget nudge draws the rows of the widget's own preview, so the system dialog it opens shows what
+ * the user just tapped.
  */
 @Composable
 fun AllSetStep(
-    libraryEntries: Int,
     alertsOn: Boolean,
-    linksOn: Boolean,
     widgetPinSupported: Boolean,
     onAddWidget: () -> Unit,
     onFinish: () -> Unit,
@@ -62,9 +77,7 @@ fun AllSetStep(
 ) {
     if (isWideOnboarding()) {
         WideAllSet(
-            libraryEntries = libraryEntries,
             alertsOn = alertsOn,
-            linksOn = linksOn,
             widgetPinSupported = widgetPinSupported,
             onAddWidget = onAddWidget,
             onFinish = onFinish,
@@ -76,53 +89,64 @@ fun AllSetStep(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .onboardingColumn(DoneMaxWidth),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .onboardingColumn(DoneMaxWidth)
     ) {
-        Spacer(modifier = Modifier.height(64.dp))
+        // Scrolls on its own above the button, so a short screen or a large font scale can push the
+        // widget card out of view but never the one way out of the flow.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(64.dp))
 
-        CompletionEmblem()
+            CompletionEmblem()
 
-        Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-        Text(
-            text = stringResource(R.string.onboarding_done_headline),
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = stringResource(R.string.onboarding_done_body),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = onboardingMargin())
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        StatPills(libraryEntries = libraryEntries, alertsOn = alertsOn, linksOn = linksOn)
-
-        Spacer(modifier = Modifier.height(26.dp))
-
-        if (widgetPinSupported) {
-            WidgetNudge(
-                onClick = onAddWidget,
-                modifier = Modifier.padding(horizontal = onboardingMargin())
+            Text(
+                text = stringResource(R.string.onboarding_done_headline),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.onboardingCascade(1)
             )
-        }
 
-        Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = doneBody(alertsOn),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .onboardingCascade(2)
+                    .padding(horizontal = onboardingMargin())
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            if (widgetPinSupported) {
+                WidgetNudge(
+                    onClick = onAddWidget,
+                    modifier = Modifier
+                        .onboardingCascade(3)
+                        .padding(horizontal = onboardingMargin())
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
 
         OnboardingPrimaryButton(
             text = stringResource(R.string.onboarding_done_cta),
             onClick = onFinish,
             modifier = Modifier
                 .padding(horizontal = onboardingMargin())
-                .padding(bottom = 24.dp)
+                .padding(top = 12.dp, bottom = 24.dp)
         )
     }
 }
@@ -133,50 +157,52 @@ fun AllSetStep(
  */
 @Composable
 private fun WideAllSet(
-    libraryEntries: Int,
     alertsOn: Boolean,
-    linksOn: Boolean,
     widgetPinSupported: Boolean,
     onAddWidget: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val compactHeight = LocalAdaptiveInfo.current.isCompactHeight
     Row(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = OnboardingWidePadding)
-            .padding(vertical = 24.dp),
+            .padding(vertical = if (compactHeight) 12.dp else 24.dp),
         horizontalArrangement = Arrangement.spacedBy(OnboardingPaneGap)
     ) {
-        OnboardingCentredScroll(
+        OnboardingContextPane(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            action = {
+                OnboardingPrimaryButton(
+                    text = stringResource(R.string.onboarding_done_cta),
+                    onClick = onFinish,
+                    modifier = Modifier.widthIn(max = 360.dp)
+                )
+            }
         ) {
-            CompletionEmblem()
-            Spacer(modifier = Modifier.height(28.dp))
+            CompletionEmblem(diameter = if (compactHeight) CompactEmblemSize else EmblemSize)
+            Spacer(modifier = Modifier.height(if (compactHeight) 20.dp else 28.dp))
             Text(
                 text = stringResource(R.string.onboarding_done_headline),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.onboardingCascade(1)
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = stringResource(R.string.onboarding_done_body),
+                text = doneBody(alertsOn),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.onboardingCascade(2)
             )
-            Spacer(modifier = Modifier.height(22.dp))
-            StatPills(libraryEntries = libraryEntries, alertsOn = alertsOn, linksOn = linksOn)
             Spacer(modifier = Modifier.height(32.dp))
-            OnboardingPrimaryButton(
-                text = stringResource(R.string.onboarding_done_cta),
-                onClick = onFinish,
-                modifier = Modifier.widthIn(max = 360.dp)
-            )
         }
 
         OnboardingCentredScroll(
@@ -185,7 +211,7 @@ private fun WideAllSet(
                 .fillMaxHeight()
         ) {
             if (widgetPinSupported) {
-                WidgetNudge(onClick = onAddWidget)
+                WidgetNudge(onClick = onAddWidget, modifier = Modifier.onboardingCascade(3))
             }
         }
     }
@@ -193,77 +219,78 @@ private fun WideAllSet(
 
 /**
  * Same plate construction as the set-up rows, at emblem scale, so the green reads as the flow's own
- * "granted" colour rather than a one-off.
+ * "granted" colour rather than a one-off. It arrives as a dot that blooms into the cookie while it
+ * turns into place, and the check lands once the plate has nearly settled.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CompletionEmblem() {
+private fun CompletionEmblem(diameter: Dp = EmblemSize) {
+    val animate = rememberAnimationsEnabled()
+    val bloom = remember { Animatable(if (animate) 0f else 1f) }
+    val check = remember { Animatable(if (animate) 0f else 1f) }
+    val bloomSpec = AppMotion.rememberSlowFloatSpatialSpec()
+    val checkSpec = AppMotion.rememberFastFloatSpatialSpec()
+    LaunchedEffect(Unit) {
+        if (!animate) return@LaunchedEffect
+        launch { bloom.animateTo(1f, bloomSpec) }
+        delay(CheckDelayMillis)
+        check.animateTo(1f, checkSpec)
+    }
+
+    val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie12Sided) }
+    val bounds = remember(morph) { morph.calculateMaxBounds() }
+    val path = remember { android.graphics.Path() }
+    val matrix = remember { android.graphics.Matrix() }
+    val plate = OnboardingAccents.Green.copy(alpha = 0.22f)
+
     Box(
         modifier = Modifier
-            .size(150.dp)
-            .clip(MaterialShapes.Cookie12Sided.toShape())
-            .background(OnboardingAccents.Green.copy(alpha = 0.22f)),
+            .size(diameter)
+            .graphicsLayer {
+                val scale = lerp(EmblemStartScale, 1f, bloom.value)
+                scaleX = scale
+                scaleY = scale
+            }
+            .drawBehind {
+                morph.toPath(bloom.value.coerceIn(0f, 1f), path)
+                matrix.setRectToRect(
+                    RectF(bounds[0], bounds[1], bounds[2], bounds[3]),
+                    RectF(0f, 0f, size.width, size.height),
+                    android.graphics.Matrix.ScaleToFit.CENTER
+                )
+                path.transform(matrix)
+                rotate((1f - bloom.value) * EmblemTurnDegrees) {
+                    drawPath(path.asComposePath(), plate)
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Filled.Check,
             contentDescription = null,
             tint = OnboardingAccents.Green,
-            modifier = Modifier.size(64.dp)
+            modifier = Modifier
+                .fillMaxSize(CheckFraction)
+                .graphicsLayer {
+                    scaleX = check.value
+                    scaleY = check.value
+                    alpha = check.value.coerceIn(0f, 1f)
+                }
         )
     }
 }
 
-/** What the flow actually achieved, in three readings. */
-@Composable
-private fun StatPills(libraryEntries: Int, alertsOn: Boolean, linksOn: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatPill(
-            dot = OnboardingAccents.Blue,
-            text = stringResource(R.string.onboarding_sync_entries, libraryEntries)
-        )
-        StatPill(
-            dot = if (alertsOn) OnboardingAccents.Green else MaterialTheme.colorScheme.outline,
-            text = stringResource(
-                if (alertsOn) R.string.onboarding_done_pill_alerts_on
-                else R.string.onboarding_done_pill_alerts_off
-            )
-        )
-        StatPill(
-            dot = if (linksOn) OnboardingAccents.Amber else MaterialTheme.colorScheme.outline,
-            text = stringResource(
-                if (linksOn) R.string.onboarding_done_pill_links_on
-                else R.string.onboarding_done_pill_links_off
-            )
-        )
-    }
-}
+private val EmblemSize = 150.dp
+private val CompactEmblemSize = 100.dp
+private const val CheckFraction = 0.43f
+private const val EmblemStartScale = 0.4f
+private const val EmblemTurnDegrees = -90f
+private const val CheckDelayMillis = 220L
 
+/** The closing line, which only promises alerts when they are actually on. */
 @Composable
-private fun StatPill(dot: Color, text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = CircleShape
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dot)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-}
+private fun doneBody(alertsOn: Boolean): String =
+    stringResource(if (alertsOn) R.string.onboarding_done_body else R.string.onboarding_done_body_alerts_off)
 
 @Composable
 private fun WidgetNudge(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -332,8 +359,8 @@ private fun WidgetNudge(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * One row of the Up Next widget, in the widget's own palette rather than the app theme — these
- * colours resolve to the system accent on API 31+ exactly as the real widget does.
+ * One row of the Up Next widget in the widget's resource palette rather than the app theme, the
+ * colours its preview in the picker and the pin dialog is drawn in.
  */
 @Composable
 private fun WidgetPreviewRow(

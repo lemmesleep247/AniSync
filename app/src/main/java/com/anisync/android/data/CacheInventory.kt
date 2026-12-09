@@ -4,6 +4,7 @@ import android.content.Context
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import com.anisync.android.data.media.ThemeAudioCache
+import com.anisync.android.data.media.VideoThumbnailCache
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.cache.normalized.apolloStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,11 +27,12 @@ class CacheInventory @Inject constructor(
     private val imageLoader: ImageLoader,
     private val apolloClient: ApolloClient,
     private val themeAudio: ThemeAudioCache,
+    private val videoThumbs: VideoThumbnailCache,
 ) {
 
     /** Every cache, measured. */
     suspend fun totalBytes(): Long = withContext(Dispatchers.IO) {
-        imageBytes() + apolloBytes() + themeAudio.bytes() + updateApkBytes() + otherBytes()
+        imageBytes() + apolloBytes() + themeAudio.bytes() + videoThumbs.bytes() + updateApkBytes() + otherBytes()
     }
 
     /**
@@ -39,13 +41,15 @@ class CacheInventory @Inject constructor(
      * The image cache goes through Coil's own API rather than a directory delete: Coil holds an
      * open journal and its own size accounting, and pulling the directory out from under it
      * corrupts both. Apollo likewise clears through its store so the open SQLite connection stays
-     * consistent, and the theme songs through Media3's index.
+     * consistent, the theme songs through Media3's index, and the video frames through their cache so
+     * the frames it holds in memory go too.
      */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         imageLoader.diskCache?.clear()
         imageLoader.memoryCache?.clear()
         runCatching { apolloClient.apolloStore.clearAll() }
         runCatching { themeAudio.clear() }
+        videoThumbs.clear()
         updateApkDirs().forEach { it.deleteRecursively() }
         otherCacheFiles().forEach { it.deleteRecursively() }
     }
@@ -90,7 +94,12 @@ class CacheInventory @Inject constructor(
 
     @OptIn(ExperimentalCoilApi::class)
     private fun alreadyCounted(): Set<String> =
-        setOf(imageLoader.diskCache?.directory?.name ?: IMAGE_CACHE_DIR, APK_DIR, ThemeAudioCache.DIR) +
+        setOf(
+            imageLoader.diskCache?.directory?.name ?: IMAGE_CACHE_DIR,
+            APK_DIR,
+            ThemeAudioCache.DIR,
+            VideoThumbnailCache.DIR
+        ) +
             SQLITE_SUFFIXES.flatMap { listOf(APOLLO_CACHE_DB + it, ThemeAudioCache.INDEX_DB + it) }
 
     private fun File?.sizeRecursive(): Long =

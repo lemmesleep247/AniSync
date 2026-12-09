@@ -7,6 +7,7 @@ import com.anisync.android.data.NotificationBadgeStore
 import com.anisync.android.data.NotificationPreferences
 import com.anisync.android.data.NotificationReadStore
 import com.anisync.android.data.freshness.Lifetimes
+import com.anisync.android.data.media.VideoThumbnailCache
 import com.anisync.android.domain.FollowRequestNotification
 import com.anisync.android.domain.FollowRequestRepository
 import com.anisync.android.domain.GetNotificationsUseCase
@@ -14,6 +15,7 @@ import com.anisync.android.domain.Notification
 import com.anisync.android.domain.NotificationFilter
 import com.anisync.android.domain.NotificationReadState
 import com.anisync.android.domain.Result
+import com.anisync.android.domain.parser.RichTextPlainText
 import com.anisync.android.presentation.components.alert.ToastManager
 import com.anisync.android.presentation.components.alert.ToastType
 import com.anisync.android.presentation.util.RevisitCooldown
@@ -35,7 +37,7 @@ import javax.inject.Inject
  * Read state is not derived here. It belongs to [NotificationReadStore], which persists it per
  * account, so leaving the screen, killing the process or receiving a new notification cannot turn
  * an already-read row new again. This ViewModel only reports what the user did (opened a row,
- * marked the inbox read) and re-flags the list whenever the stored state changes.
+ * marked the inbox read) and rebuilds entries whenever the stored state or grouping preference changes.
  */
 @HiltViewModel
 class NotificationsViewModel @Inject constructor(
@@ -44,14 +46,24 @@ class NotificationsViewModel @Inject constructor(
     private val readStore: NotificationReadStore,
     private val notificationPreferences: NotificationPreferences,
     private val followRequests: FollowRequestRepository,
-    private val toastManager: ToastManager
+    private val toastManager: ToastManager,
+    /** First frames of posted videos, handed to the cards through the screen. */
+    val videoThumbnails: VideoThumbnailCache
 ) : ViewModel() {
 
     /** Read state of the account active now. An account switch rebuilds this ViewModel. */
     private val readState: StateFlow<NotificationReadState> = readStore.state()
 
+    /**
+     * Rows read from inside an open card on this visit. They stay in New until the inbox is left or
+     * refreshed, or their card is opened, so a card never jumps to Earlier while it is being read.
+     */
+    @Volatile
+    private var readInPlace: Set<Int> = emptySet()
+
     private val _uiState = MutableStateFlow(
         NotificationsUiState(
+            groupingEnabled = notificationPreferences.inboxGroupingEnabled.value,
             readTrackingEnabled = notificationPreferences.inboxReadTrackingEnabled.value
         )
     )
@@ -61,9 +73,10 @@ class NotificationsViewModel @Inject constructor(
     private var nextStep = 1
     private var loadJob: Job? = null
 
+    /** A filter's list kept for a return to it. Its [entries] are null once they need building again. */
     private data class FilterSnapshot(
         val items: List<Notification>,
-        val entries: List<NotificationEntry>,
+        val entries: List<NotificationEntry>?,
         val nextStep: Int,
         val hasNextPage: Boolean
     )
@@ -94,14 +107,22 @@ class NotificationsViewModel @Inject constructor(
     private var clearedOnOpen = false
 
     init {
-        viewModelScope.launch { readState.collect { reflag() } }
+        viewModelScope.launch { readState.collect { rebuildEntries() } }
+        viewModelScope.launch {
+            notificationPreferences.inboxGroupingEnabled.collect { enabled ->
+                if (_uiState.value.groupingEnabled != enabled) {
+                    _uiState.update { it.copy(groupingEnabled = enabled) }
+                    rebuildEntries()
+                }
+            }
+        }
         viewModelScope.launch {
             notificationPreferences.inboxReadTrackingEnabled.collect { enabled ->
                 _uiState.update { it.copy(readTrackingEnabled = enabled) }
                 // Switched on while the inbox is open: the record was dropped when it went off, so
                 // it needs placing again before the list can say what is new.
                 if (enabled) badgeStore.serverUnreadCount.value?.let { count -> anchor(count) }
-                reflag()
+                rebuildEntries()
             }
         }
         // An account this device has no record of needs AniList's unread count to place its first
@@ -122,6 +143,7 @@ class NotificationsViewModel @Inject constructor(
             is NotificationsAction.SetFilter -> selectFilter(action.filter)
             NotificationsAction.Refresh -> {
                 if (fetchedFor(_uiState.value.filter).due(Lifetimes.PULL_COOLDOWN)) {
+                    releaseReadInPlace()
                     load(reset = true, isInitial = false, refreshing = true)
                 }
             }
@@ -133,6 +155,7 @@ class NotificationsViewModel @Inject constructor(
             NotificationsAction.Retry -> load(reset = true, isInitial = true)
             NotificationsAction.MarkAllRead -> markAllRead()
             is NotificationsAction.MarkRead -> markRead(action.key)
+            is NotificationsAction.MarkNotificationsRead -> markNotificationsRead(action.notificationIds)
             is NotificationsAction.AnswerFollowRequest -> answerFollowRequest(action.userId, action.accept)
         }
     }
@@ -167,14 +190,10 @@ class NotificationsViewModel @Inject constructor(
             if (it is FollowRequestNotification && it.user?.id == userId) it.copy(pending = false) else it
         }
         unfiltered = unfiltered.settled()
-        val flags = readState.value.takeIf { _uiState.value.readTrackingEnabled }
-        for ((filter, snapshot) in snapshots.toList()) {
-            val items = snapshot.items.settled()
-            snapshots[filter] = snapshot.copy(items = items, entries = groupNotifications(items).flagUnread(flags))
-        }
-        _uiState.update { state ->
-            val items = state.items.settled()
-            state.copy(items = items).withEntries(groupNotifications(items))
+        snapshots.replaceAll { _, snapshot -> snapshot.copy(items = snapshot.items.settled(), entries = null) }
+        _uiState.update { current ->
+            val items = current.items.settled()
+            current.copy(items = items).withEntries(entriesFor(items, current))
         }
     }
 
@@ -184,6 +203,7 @@ class NotificationsViewModel @Inject constructor(
      */
     private fun markAllRead() {
         if (!_uiState.value.readTrackingEnabled) return
+        releaseReadInPlace()
         readStore.markAllRead(known())
     }
 
@@ -191,9 +211,28 @@ class NotificationsViewModel @Inject constructor(
         if (!_uiState.value.readTrackingEnabled) return
         val entry = _uiState.value.entries.firstOrNull { it.key == key } ?: return
         if (!entry.isUnread) return
+        releaseReadInPlace(entry.all)
         // The whole inbox goes with it: reading the last unread row is what lets the store report
         // the inbox read to AniList, and only this list can say whether it was the last one.
         readStore.markRead(entry.all, known())
+    }
+
+    private fun markNotificationsRead(notificationIds: List<Int>) {
+        if (!_uiState.value.readTrackingEnabled || notificationIds.isEmpty()) return
+        val idSet = notificationIds.toSet()
+        val allKnown = known()
+        val state = readState.value
+        val targets = allKnown.filter { it.id in idSet && state.isUnread(it) }
+        if (targets.isEmpty()) return
+        readInPlace = readInPlace + targets.map { it.id }
+        readStore.markRead(targets, allKnown)
+    }
+
+    /** Lets rows kept by [readInPlace] move to Earlier, all of them or those of one card. */
+    private fun releaseReadInPlace(rows: List<Notification>? = null) {
+        if (readInPlace.isEmpty()) return
+        readInPlace = if (rows == null) emptySet() else readInPlace - rows.mapTo(HashSet()) { it.id }
+        rebuildEntries()
     }
 
     /** Everything loaded, across filters. Unread rows are the newest, so they are all in here. */
@@ -207,21 +246,34 @@ class NotificationsViewModel @Inject constructor(
         readStore.anchor(unfiltered, serverUnreadCount, unfilteredHasMore)
     }
 
-    /** Re-applies read state to the visible list and to every filter held in reserve. */
-    private fun reflag() {
-        _uiState.update { it.withEntries(it.entries) }
-        val state = readState.value.takeIf { _uiState.value.readTrackingEnabled }
-        for ((filter, snapshot) in snapshots.toList()) {
-            snapshots[filter] = snapshot.copy(entries = snapshot.entries.flagUnread(state))
-        }
+    /** Rebuilds the visible list now. A cached filter waits until it is shown again. */
+    private fun rebuildEntries() {
+        val rebuilt = entriesFor(_uiState.value.items)
+        _uiState.update { it.withEntries(rebuilt) }
+        snapshots.replaceAll { _, snapshot -> snapshot.copy(entries = null) }
     }
+
+    /** [items] as inbox rows, under the read state and grouping setting of [state]. */
+    private fun entriesFor(
+        items: List<Notification>,
+        state: NotificationsUiState = _uiState.value
+    ): List<NotificationEntry> = buildNotificationEntries(
+        items = items,
+        readState = readState.value.takeIf { state.readTrackingEnabled },
+        groupingEnabled = state.groupingEnabled,
+        readInPlace = readInPlace
+    )
 
     private fun NotificationsUiState.withEntries(
         entries: List<NotificationEntry>
     ): NotificationsUiState {
-        val flagged = entries.flagUnread(readState.value.takeIf { readTrackingEnabled })
-        val (new, earlier) = flagged.partition { it.isUnread }
-        return copy(entries = flagged, newEntries = new, earlierEntries = earlier)
+        val (new, earlier) = entries.partition { it.isUnread }
+        return copy(
+            entries = entries,
+            newEntries = new,
+            earlierEntries = earlier,
+            unreadNotificationCount = new.sumOf { entry -> entry.all.count { it.id !in readInPlace } }
+        )
     }
 
     private fun selectFilter(filter: NotificationFilter) {
@@ -251,7 +303,7 @@ class NotificationsViewModel @Inject constructor(
                     isRefreshing = false,
                     isPaginating = false,
                     errorMessage = null
-                ).withEntries(cached.entries)
+                ).withEntries(cached.entries ?: entriesFor(cached.items, it))
             }
             // Silent background refresh, no spinner, unless the page came back inside its window.
             if (fetchedFor(filter).due()) load(reset = true, isInitial = false, quiet = true)
@@ -315,12 +367,10 @@ class NotificationsViewModel @Inject constructor(
                     val state = _uiState.value
                     if (reset) fetchedFor(filter).fetched()
                     // Dedupe by id: new notifications push older ones across page boundaries, so a
-                    // page can re-deliver an item already held. Ungrouped rows key off "single_<id>",
-                    // and a duplicate id crashes the LazyColumn with a duplicate key.
+                    // page can re-deliver an item already held.
                     val merged =
                         if (reset) page.items
                         else (state.items + page.items).distinctBy { it.id }
-                    val grouped = withContext(Dispatchers.Default) { groupNotifications(merged) }
 
                     if (filter == NotificationFilter.ALL) {
                         unfiltered = merged
@@ -330,6 +380,13 @@ class NotificationsViewModel @Inject constructor(
                     if (resetCount) {
                         clearedOnOpen = true
                         badgeStore.markedAllRead()
+                    }
+
+                    val current = _uiState.value
+                    val grouped = withContext(Dispatchers.Default) {
+                        // Cards flatten these while composing, so the parse happens here instead.
+                        page.items.forEach { it.richTextBodies().forEach(RichTextPlainText::preview) }
+                        entriesFor(merged, current)
                     }
 
                     _uiState.update {

@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -71,6 +72,7 @@ import com.anisync.android.presentation.components.EmptyStateConfigs
 import com.anisync.android.presentation.components.IconTooltip
 import com.anisync.android.presentation.components.alert.rememberRateLimitedRefresh
 import com.anisync.android.presentation.components.ErrorState
+import com.anisync.android.presentation.notifications.components.LocalVideoThumbnails
 import com.anisync.android.presentation.notifications.components.NotificationGroupCard
 
 @Composable
@@ -97,33 +99,40 @@ fun NotificationsScreen(
     val shouldLoadMore by remember {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= uiState.entries.size - 4
+            val total = listState.layoutInfo.totalItemsCount
+            total > 0 && last >= total - 4
         }
     }
-    LaunchedEffect(shouldLoadMore, uiState.entries.size, uiState.hasNextPage) {
-        if (shouldLoadMore && uiState.entries.isNotEmpty() && uiState.hasNextPage) {
+    // Keyed on the raw items: a page whose notifications all fold into existing groups adds no row.
+    LaunchedEffect(shouldLoadMore, uiState.items.size, uiState.hasNextPage) {
+        if (shouldLoadMore && uiState.items.isNotEmpty() && uiState.hasNextPage) {
             viewModel.onAction(NotificationsAction.LoadNextPage)
         }
     }
 
     val notificationCard: @Composable (NotificationEntry) -> Unit = { entry ->
-        NotificationGroupCard(
-            entry = entry,
-            onMediaClick = onMediaClick,
-            onUserClick = onUserClick,
-            onActivityClick = onActivityClick,
-            onThreadClick = onThreadClick,
-            onStaffClick = onStaffClick,
-            onCharacterClick = onCharacterClick,
-            selectedTarget = selectedTarget,
-            isUnread = entry.isUnread,
-            onOpened = { viewModel.onAction(NotificationsAction.MarkRead(entry.key)) },
-            onAnswerFollowRequest = { userId, accept ->
-                viewModel.onAction(NotificationsAction.AnswerFollowRequest(userId, accept))
-            },
-            isAnsweringFollowRequest = (entry.representative as? FollowRequestNotification)
-                ?.user?.id in uiState.answeringFollowRequests
-        )
+        CompositionLocalProvider(LocalVideoThumbnails provides viewModel.videoThumbnails) {
+            NotificationGroupCard(
+                entry = entry,
+                onMediaClick = onMediaClick,
+                onUserClick = onUserClick,
+                onActivityClick = onActivityClick,
+                onThreadClick = onThreadClick,
+                onStaffClick = onStaffClick,
+                onCharacterClick = onCharacterClick,
+                selectedTarget = selectedTarget,
+                isUnread = entry.isUnread,
+                onOpened = { viewModel.onAction(NotificationsAction.MarkRead(entry.key)) },
+                onMarkNotificationsRead = { ids ->
+                    viewModel.onAction(NotificationsAction.MarkNotificationsRead(ids))
+                },
+                onAnswerFollowRequest = { userId, accept ->
+                    viewModel.onAction(NotificationsAction.AnswerFollowRequest(userId, accept))
+                },
+                isAnsweringFollowRequest = (entry.representative as? FollowRequestNotification)
+                    ?.user?.id in uiState.answeringFollowRequests
+            )
+        }
     }
 
     CollapsingTopBarScaffold(
@@ -141,8 +150,8 @@ fun NotificationsScreen(
                 }
             }
         },
-        titleTrailing = if (newEntries.isNotEmpty()) {
-            { NewCountPill(count = newEntries.size) }
+        titleTrailing = if (uiState.unreadNotificationCount > 0) {
+            { NewCountPill(count = uiState.unreadNotificationCount) }
         } else {
             null
         },
@@ -252,7 +261,7 @@ fun NotificationsScreen(
     }
 }
 
-/** "2 new" beside the screen title. Counts the rows on screen, so filtering narrows it. */
+/** "14 new" beside the screen title. Counts unread notifications across visible rows. */
 @Composable
 private fun NewCountPill(count: Int) {
     val amount = if (count > 99) {
